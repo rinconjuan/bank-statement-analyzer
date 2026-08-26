@@ -57,7 +57,11 @@ async def upload_statement(
 
     try:
         pdf_password = password.strip() or None
-        movements_data, bank_name, pdf_meta = parse_pdf(tmp_path, password=pdf_password)
+        movements_data, bank_name, pdf_meta = parse_pdf(
+            tmp_path,
+            password=pdf_password,
+            statement_type=statement_type,
+        )
     except PDFPasswordRequiredError:
         raise HTTPException(422, detail='PDF_PASSWORD_REQUIRED')
     finally:

@@ -24,6 +24,12 @@ _FALABELLA_SKIP_PREFIXES = ('TT..CC..', '1-Tarjeta', 'Página')
 # marked as deferred (es_diferido_anterior) even when cuota_mes == 0.
 _FALABELLA_SEGURO_DESC = 'cobro seguro vida deudor'
 
+# Spanish abbreviated month names → zero-padded number (used by Davivienda CC).
+_DAVIVIENDA_CC_MONTHS: dict[str, str] = {
+    'ene': '01', 'feb': '02', 'mar': '03', 'abr': '04', 'may': '05', 'jun': '06',
+    'jul': '07', 'ago': '08', 'sep': '09', 'oct': '10', 'nov': '11', 'dic': '12',
+}
+
 
 def detect_bank(text: str) -> str:
     """Detect bank from PDF text using keywords"""
@@ -39,6 +45,38 @@ def detect_bank(text: str) -> str:
     if 'falabella' in text_lower or 'tarjeta cmr' in text_lower:
         return 'falabella'
     return 'generic'
+
+
+def _is_davivienda_credit_card(text: str) -> bool:
+    """Return True when a Davivienda statement is a credit-card extract (not savings/checking)."""
+    text_lower = text.lower()
+    return (
+        ('cupo disponible' in text_lower or 'cupo total' in text_lower)
+        and ('pago mínimo' in text_lower or 'pago minimo' in text_lower)
+    )
+
+
+def _parse_davivienda_cc_date(s: str) -> Optional[str]:
+    """Convert Davivienda CC date formats to DD/MM/YYYY.
+
+    Handles:
+    - "07Abr2026"  (movement rows)
+    - "25/Abr/2026" (metadata / payment deadline)
+    """
+    s = s.strip()
+    m = re.match(r'^(\d{2})([A-Za-z]{3})(\d{4})$', s)
+    if m:
+        day, mon, year = m.group(1), m.group(2).lower(), m.group(3)
+        mm = _DAVIVIENDA_CC_MONTHS.get(mon)
+        if mm:
+            return f"{day}/{mm}/{year}"
+    m = re.match(r'^(\d{2})/([A-Za-z]{3})/(\d{4})$', s)
+    if m:
+        day, mon, year = m.group(1), m.group(2).lower(), m.group(3)
+        mm = _DAVIVIENDA_CC_MONTHS.get(mon)
+        if mm:
+            return f"{day}/{mm}/{year}"
+    return None
 
 
 def _is_bancolombia_credit_card(text: str) -> bool:
@@ -82,7 +120,16 @@ def parse_amount(s: str) -> float:
             # European format: 1,234,567.89
             s = s.replace(',', '')
     elif ',' in s:
-        s = s.replace(',', '.')
+        # Only commas present — distinguish decimal comma from thousands comma.
+        # Rule: if ALL comma-separated groups after the first have exactly 3 digits,
+        # the commas are thousands separators (e.g. "19,429" → 19429,
+        # "3,084,208" → 3084208).  Otherwise treat the last comma as a decimal
+        # separator (e.g. "19,42" → 19.42, "1,5" → 1.5).
+        parts = s.split(',')
+        if len(parts) > 1 and all(len(p) == 3 for p in parts[1:]):
+            s = s.replace(',', '')
+        else:
+            s = s.replace(',', '.')
     val = float(s)
     return -val if negative else val
 
@@ -96,15 +143,24 @@ def _is_doubled_text(s: str) -> bool:
     return pairs >= len(non_space) // 2 * 0.8
 
 
-def parse_pdf(file_path: str, password: str | None = None) -> tuple[list[dict], str, dict]:
+def parse_pdf(
+    file_path: str,
+    password: str | None = None,
+    statement_type: str | None = None,
+) -> tuple[list[dict], str, dict]:
     """Parse PDF and return (movements, bank_name, metadata).
 
-    metadata keys:
+        metadata keys:
       - min_payment:    float | None  (credit card minimum payment due)
       - total_payment:  float | None  (credit card total balance due)
       - saldo_anterior: float | None  (Davivienda previous balance)
       - nuevo_saldo:    float | None  (Davivienda new/closing balance)
       - saldo_bolsillo: float | None  (Davivienda pocket/savings balance)
+
+        `statement_type` can be used as a parser hint when the upload flow already
+        knows the statement kind. Supported values are:
+            - "tarjeta_credito"
+            - "cuenta_ahorro"
 
     Raises PDFPasswordRequiredError if the file is encrypted and no password
     (or a wrong password) is supplied.
@@ -146,13 +202,24 @@ def parse_pdf(file_path: str, password: str | None = None) -> tuple[list[dict], 
             # Use the dedicated Falabella parser (text-based + table for split-line entries)
             movements = _parse_falabella(file_path, full_text, password=password)
             metadata = _extract_falabella_metadata(full_text)
-        elif bank_name == 'bancolombia' and _is_bancolombia_credit_card(full_text):
+        elif bank_name == 'bancolombia' and (
+            statement_type == 'tarjeta_credito' or _is_bancolombia_credit_card(full_text)
+        ):
             # Dedicated parser for Bancolombia credit-card statements.
             movements = _parse_bancolombia_credit(full_text)
             metadata = _extract_bancolombia_credit_metadata(full_text)
         elif bank_name == 'davivienda':
-            movements, davivienda_meta = _parse_davivienda(file_path, full_text, password=password)
-            metadata.update(davivienda_meta)
+            # Credit-card statements are identified by their content even when the
+            # upload flow selected the savings-account option by mistake. Some PDFs
+            # of the same bank can use different header wording by month, so the
+            # content-based detection should win when it clearly indicates a card
+            # extract (e.g. "Cupo disponible / Pago mínimo").
+            if statement_type == 'tarjeta_credito' or _is_davivienda_credit_card(full_text):
+                movements = _parse_davivienda_credit(file_path, full_text, password=password)
+                metadata = _extract_davivienda_credit_metadata(full_text)
+            else:
+                movements, davivienda_meta = _parse_davivienda(file_path, full_text, password=password)
+                metadata.update(davivienda_meta)
         else:
             # Generic path: try table extraction first, fall back to regex
             for page in pdf.pages:
@@ -792,6 +859,431 @@ def _parse_falabella_tables(file_path: str, password: str | None = None) -> list
                         'es_pago_tarjeta': es_pago,
                         'es_diferido_anterior': diferido,
                     })
+
+    return movements
+
+
+# ---------------------------------------------------------------------------
+# Davivienda credit-card parser
+# ---------------------------------------------------------------------------
+
+def _extract_davivienda_credit_metadata(text: str) -> dict:
+    """Extract payment metadata from a Davivienda credit-card statement."""
+    metadata: dict = {
+        'min_payment': None,
+        'total_payment': None,
+        'fecha_corte': None,
+        'fecha_limite_pago': None,
+        'cupo_total': None,
+        'cupo_disponible': None,
+    }
+
+    lines = [ln.strip() for ln in text.split('\n')]
+
+    def _amount_after(s: str, keyword: str) -> Optional[float]:
+        """Return the first $ amount that appears AFTER `keyword` in string `s`."""
+        idx = s.lower().find(keyword.lower())
+        if idx == -1:
+            return None
+        m = re.search(r'[$]\s*([\d.,]+)', s[idx + len(keyword):])
+        if m:
+            try:
+                return abs(parse_amount(m.group(1)))
+            except Exception:
+                pass
+        return None
+
+    def _next_amount_line(idx: int, max_ahead: int = 5) -> Optional[float]:
+        for j in range(idx + 1, min(idx + 1 + max_ahead, len(lines))):
+            m = re.search(r'[$]\s*([\d.,]+)', lines[j])
+            if m:
+                try:
+                    v = abs(parse_amount(m.group(1)))
+                    if v > 0:
+                        return v
+                except Exception:
+                    pass
+        return None
+
+    for i, raw in enumerate(lines):
+        if not raw:
+            continue
+        lower = raw.lower()
+
+        # Billing period → fecha_corte is the END date
+        # Looks like: "08/Mar/2026 - 08/Abr/2026"
+        if metadata['fecha_corte'] is None:
+            period_m = re.search(
+                r'(\d{2}/[A-Za-z]{3}/\d{4})\s*[-–]\s*(\d{2}/[A-Za-z]{3}/\d{4})',
+                raw,
+            )
+            if period_m:
+                fecha = _parse_davivienda_cc_date(period_m.group(2))
+                if fecha:
+                    metadata['fecha_corte'] = fecha
+
+        # Payment deadline: "25/Abr/2026"
+        if metadata['fecha_limite_pago'] is None and (
+            'fecha límite' in lower or 'fecha limite' in lower
+        ):
+            # Check this line and the next two for a date
+            for j in range(i, min(i + 3, len(lines))):
+                dm = re.search(r'(\d{2}/[A-Za-z]{3}/\d{4})', lines[j])
+                if dm:
+                    fecha = _parse_davivienda_cc_date(dm.group(1))
+                    if fecha:
+                        metadata['fecha_limite_pago'] = fecha
+                        break
+
+        # Amount fields — look after keyword on same line first, then next lines
+        if 'pago total' in lower and metadata['total_payment'] is None:
+            amt = _amount_after(raw, 'pago total') or _next_amount_line(i)
+            if amt:
+                metadata['total_payment'] = amt
+
+        if ('pago mínimo' in lower or 'pago minimo' in lower) and metadata['min_payment'] is None:
+            kw = 'pago mínimo' if 'pago mínimo' in lower else 'pago minimo'
+            amt = _amount_after(raw, kw) or _next_amount_line(i)
+            if amt:
+                metadata['min_payment'] = amt
+
+        if 'cupo total' in lower and metadata['cupo_total'] is None:
+            amt = _amount_after(raw, 'cupo total') or _next_amount_line(i)
+            if amt:
+                metadata['cupo_total'] = amt
+
+        if 'cupo disponible' in lower and 'avances' not in lower and metadata['cupo_disponible'] is None:
+            amt = _amount_after(raw, 'cupo disponible') or _next_amount_line(i)
+            if amt:
+                metadata['cupo_disponible'] = amt
+
+    return metadata
+
+
+def _parse_davivienda_credit(file_path: str, full_text: str, password: str | None = None) -> list[dict]:
+    """Parse movements from a Davivienda credit-card statement.
+
+    Uses pdfplumber table extraction as primary strategy.  Falls back to
+    line-based regex for entries that end up in raw text instead of tables.
+
+    Movement table columns (10):
+      0: Fecha (DDMmmYYYY)
+      1: Descripción (may span lines for foreign-currency entries)
+      2: Valor transacción
+      3: No. cuotas  ("1 de 1", "1 de 36", "0 de 0" for interest)
+      4: Valor intereses
+      5: Valor a pagar  → cuota_mes
+      6: Saldo pendiente → valor_pendiente
+      7: Lifemiles obtenidas
+      8: Número de transacción
+      9: Tasa aplicada %E.A
+
+    Payment table columns (9):
+      0: Fecha  1: Total pagado + "PAGO" label  2: Compras  3: Avances
+      4: Intereses  5: Intereses de mora  6: Cuota de manejo
+      7: Otros cargos  8: Saldo a favor
+
+    Other-charges table columns (4):
+      0: Fecha  1: Descripción  2: Número transacción  3: Valor a pagar
+    """
+    movements: list[dict] = []
+    seen: set = set()
+
+    _DATE_RE = re.compile(r'^\d{2}[A-Za-z]{3}\d{4}$')
+    # Allow compact "1de1" format as well as spaced "1 de 1"
+    _CUOTAS_RE = re.compile(r'(\d+)\s*de\s*(\d+)', re.IGNORECASE)
+
+    def _safe_amount(s: str) -> Optional[float]:
+        s = (s or '').strip()
+        if not s:
+            return None
+        try:
+            return parse_amount(s)
+        except Exception:
+            return None
+
+    open_kwargs: dict = {}
+    if password:
+        open_kwargs['password'] = password
+
+    with pdfplumber.open(file_path, **open_kwargs) as pdf:
+        for page in pdf.pages:
+            for table in page.extract_tables():
+                # Some Davivienda PDFs use merged cells: one row contains all
+                # descriptions / cuotas / valores as newline-separated lists,
+                # while each subsequent date row carries only the numeric cols.
+                # We collect those lists here and inject them into date rows.
+                pending_descriptions: list[str] = []
+                pending_cuotas: list[str] = []
+                pending_valor_pagar: list[str] = []
+
+                for row in table:
+                    # Detect merged-cell description row (no date, col 1 has \n-separated values)
+                    raw1 = row[1] if len(row) > 1 else None
+                    if (not (row[0] or '').strip()) and raw1 and '\n' in str(raw1):
+                        # --- Option 4: cuota-anchored + annotation enrichment ---
+                        # Step 1: build cuotas list first — it has exactly N entries,
+                        # one per real transaction, so it is our anchor count.
+                        raw3 = row[3] if len(row) > 3 else None
+                        pending_cuotas = [c.strip() for c in str(raw3 or '').split('\n') if c.strip()]
+                        n_txns = len(pending_cuotas)
+
+                        # Step 2: walk description lines. A line is an annotation
+                        # (not a new transaction) when:
+                        #   (a) it starts with a digit  → numeric amount (e.g. "10.00USDOLLAR")
+                        #   (b) it contains a currency  → text annotation (e.g. "PESO COLOMBIANO")
+                        # In both cases, merge it into the previous description.
+                        # Stop once we have exactly n_txns descriptions (safety guard).
+                        _CURRENCY_HINTS = ('DOLLAR', 'DOLAR', 'PESO', 'EURO', 'USD', 'EUR', 'COLOMBIANO')
+                        raw_descs: list[str] = []
+                        for d in str(raw1).split('\n'):
+                            d = d.strip()
+                            if not d:
+                                continue
+                            is_annotation = (
+                                (d[0].isdigit() and raw_descs)
+                                or any(kw in d.upper() for kw in _CURRENCY_HINTS)
+                            )
+                            if is_annotation and raw_descs:
+                                raw_descs[-1] = f"{raw_descs[-1]} ({d})"
+                            elif len(raw_descs) < n_txns:
+                                raw_descs.append(d)
+                            elif raw_descs:
+                                # Overflow line that is NOT an annotation and we already
+                                # have enough entries — append to last as safety fallback.
+                                raw_descs[-1] = f"{raw_descs[-1]} ({d})"
+                        pending_descriptions = raw_descs
+
+                        raw5 = row[5] if len(row) > 5 else None
+                        pending_valor_pagar = [v.strip() for v in str(raw5 or '').split('\n') if v.strip()]
+                        continue
+
+                    # Normalise cells: join multi-line content with a space
+                    cells = [
+                        ' '.join(str(c).split()) if c is not None else ''
+                        for c in row
+                    ]
+                    if not cells:
+                        continue
+
+                    date_raw = cells[0].strip()
+                    if not _DATE_RE.match(date_raw):
+                        continue
+
+                    parsed_date = _parse_davivienda_cc_date(date_raw)
+                    if not parsed_date:
+                        continue
+
+                    # Inject from pending lists when merged-cell layout leaves cols empty
+                    if not cells[1] and pending_descriptions:
+                        cells[1] = pending_descriptions.pop(0)
+                    if not cells[3] and pending_cuotas:
+                        cells[3] = pending_cuotas.pop(0)
+                    if len(cells) > 5 and not cells[5] and pending_valor_pagar:
+                        cells[5] = pending_valor_pagar.pop(0)
+
+                    num_cols = len(cells)
+                    row_text_lower = ' '.join(cells).lower()
+
+                    # ── Payment rows (Detalle aplicación de pagos y abonos) ──
+                    # Col 1 contains the total amount + "PAGO" label.
+                    col1 = cells[1] if num_cols > 1 else ''
+                    if 'pago' in col1.lower() and not _CUOTAS_RE.search(cells[3] if num_cols > 3 else ''):
+                        amt_m = re.search(r'\$?\s*([\d.,]+)', col1)
+                        if amt_m:
+                            pago_amount = _safe_amount(amt_m.group(1))
+                            if pago_amount and pago_amount > 0:
+                                key = (parsed_date, round(pago_amount, 2), 'PAGO')
+                                if key not in seen:
+                                    seen.add(key)
+                                    movements.append({
+                                        'date': parsed_date,
+                                        'description': 'PAGO TARJETA',
+                                        'amount': pago_amount,
+                                        'type': 'Ingreso',
+                                        'cuota_mes': 0.0,
+                                        'valor_pendiente': 0.0,
+                                        'num_cuotas_actual': None,
+                                        'num_cuotas_total': None,
+                                        'aplica_este_extracto': True,
+                                        'es_pago_tarjeta': True,
+                                        'es_diferido_anterior': False,
+                                    })
+                        continue
+
+                    # ── Movement rows (Detalle de movimientos del mes) ──
+                    # Col 3 must have the cuotas pattern.
+                    col3 = cells[3] if num_cols > 3 else ''
+                    cuotas_m = _CUOTAS_RE.search(col3)
+                    if cuotas_m and num_cols >= 7:
+                        description = cells[1] if num_cols > 1 else ''
+                        if not description:
+                            continue
+
+                        amount_raw = cells[2] if num_cols > 2 else ''
+                        valor_pagar_raw = cells[5] if num_cols > 5 else ''
+                        saldo_pend_raw = cells[6] if num_cols > 6 else ''
+
+                        amount = _safe_amount(amount_raw)
+                        if amount is None or amount == 0:
+                            continue
+
+                        num_cuotas_actual = int(cuotas_m.group(1))
+                        num_cuotas_total = int(cuotas_m.group(2))
+
+                        cuota_mes = abs(_safe_amount(valor_pagar_raw) or 0.0)
+                        valor_pendiente = abs(_safe_amount(saldo_pend_raw) or 0.0)
+
+                        # For 1-of-1 purchases: if cuota_mes is $0 it means the
+                        # purchase was covered by a payment already made in this
+                        # billing cycle — it still appears in the statement but
+                        # does not contribute to the amount due.
+                        aplica = cuota_mes > 0
+                        # A multi-cuota entry with cuota_mes==0 would mean it
+                        # shows up in "Movimientos meses anteriores" — mark deferred.
+                        diferido = (not aplica) and (num_cuotas_total > 1)
+
+                        key = (parsed_date, round(abs(amount), 2), description[:30])
+                        if key in seen:
+                            continue
+                        seen.add(key)
+
+                        movements.append({
+                            'date': parsed_date,
+                            'description': description,
+                            'amount': abs(amount),
+                            'type': 'Egreso',
+                            'cuota_mes': cuota_mes,
+                            'valor_pendiente': valor_pendiente,
+                            'num_cuotas_actual': num_cuotas_actual,
+                            'num_cuotas_total': num_cuotas_total,
+                            'aplica_este_extracto': aplica,
+                            'es_pago_tarjeta': False,
+                            'es_diferido_anterior': diferido,
+                        })
+                        continue
+
+                    # ── Other charges (Detalle otros cargos) – 4 columns ──
+                    if num_cols == 4:
+                        description = cells[1] if num_cols > 1 else ''
+                        valor_raw = cells[3] if num_cols > 3 else ''
+                        if not description or not valor_raw:
+                            continue
+                        amount = _safe_amount(valor_raw)
+                        if amount is None or amount == 0:
+                            continue
+
+                        key = (parsed_date, round(abs(amount), 2), description[:30])
+                        if key in seen:
+                            continue
+                        seen.add(key)
+
+                        movements.append({
+                            'date': parsed_date,
+                            'description': description,
+                            'amount': abs(amount),
+                            'type': 'Egreso',
+                            'cuota_mes': abs(amount),
+                            'valor_pendiente': 0.0,
+                            'num_cuotas_actual': 1,
+                            'num_cuotas_total': 1,
+                            'aplica_este_extracto': True,
+                            'es_pago_tarjeta': False,
+                            'es_diferido_anterior': False,
+                        })
+
+    # ── Text-based fallback for movement rows not captured by tables ──────
+    if not movements:
+        movements = _parse_davivienda_credit_text(full_text)
+
+    return movements
+
+
+def _parse_davivienda_credit_text(text: str) -> list[dict]:
+    """Fallback text-based parser for Davivienda credit-card statements.
+
+    Used when pdfplumber table extraction returns no rows (e.g. image-based
+    or non-standard PDFs).  Matches lines that start with a DDMmmYYYY date.
+    """
+    movements: list[dict] = []
+    seen: set = set()
+
+    # Pattern: DDMmmYYYY DESCRIPTION $amount N de N $interest $valor_pagar $saldo_pend ...
+    # Handles both spaced "1 de 1" and compact "1de1" formats
+    _DATE_RE = re.compile(r'^(\d{2}[A-Za-z]{3}\d{4})\s+(.+?)\s+\$([\d.,]+)\s+(\d+)\s*de\s*(\d+)\s+\$([\d.,]+)\s+\$([\d.,]+)\s+\$([\d.,]+)')
+    _PAYMENT_RE = re.compile(r'^(\d{2}[A-Za-z]{3}\d{4})\s+\$([\d.,]+)\s*(?:PAGO|pago)')
+
+    lines = text.split('\n')
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+
+        pm = _PAYMENT_RE.match(line)
+        if pm:
+            parsed_date = _parse_davivienda_cc_date(pm.group(1))
+            if parsed_date:
+                try:
+                    pago_amount = abs(parse_amount(pm.group(2)))
+                except Exception:
+                    pago_amount = 0.0
+                if pago_amount > 0:
+                    key = (parsed_date, round(pago_amount, 2), 'PAGO')
+                    if key not in seen:
+                        seen.add(key)
+                        movements.append({
+                            'date': parsed_date,
+                            'description': 'PAGO TARJETA',
+                            'amount': pago_amount,
+                            'type': 'Ingreso',
+                            'cuota_mes': 0.0,
+                            'valor_pendiente': 0.0,
+                            'num_cuotas_actual': None,
+                            'num_cuotas_total': None,
+                            'aplica_este_extracto': True,
+                            'es_pago_tarjeta': True,
+                            'es_diferido_anterior': False,
+                        })
+            i += 1
+            continue
+
+        m = _DATE_RE.match(line)
+        if m:
+            date_raw, description, amount_s, cuotas_a, cuotas_t, interest_s, valor_pagar_s, saldo_s = (
+                m.group(1), m.group(2), m.group(3), m.group(4), m.group(5),
+                m.group(6), m.group(7), m.group(8),
+            )
+            parsed_date = _parse_davivienda_cc_date(date_raw)
+            if parsed_date:
+                try:
+                    amount = abs(parse_amount(amount_s))
+                    cuota_mes = abs(parse_amount(valor_pagar_s))
+                    valor_pendiente = abs(parse_amount(saldo_s))
+                    num_cuotas_actual = int(cuotas_a)
+                    num_cuotas_total = int(cuotas_t)
+                except Exception:
+                    i += 1
+                    continue
+
+                aplica = cuota_mes > 0
+                diferido = (not aplica) and (num_cuotas_total > 1)
+
+                key = (parsed_date, round(amount, 2), description[:30])
+                if key not in seen:
+                    seen.add(key)
+                    movements.append({
+                        'date': parsed_date,
+                        'description': description,
+                        'amount': amount,
+                        'type': 'Egreso',
+                        'cuota_mes': cuota_mes,
+                        'valor_pendiente': valor_pendiente,
+                        'num_cuotas_actual': num_cuotas_actual,
+                        'num_cuotas_total': num_cuotas_total,
+                        'aplica_este_extracto': aplica,
+                        'es_pago_tarjeta': False,
+                        'es_diferido_anterior': diferido,
+                    })
+        i += 1
 
     return movements
 

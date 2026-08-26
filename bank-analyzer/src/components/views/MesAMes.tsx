@@ -490,6 +490,7 @@ export function MesAMes({ categories }: MesAMesProps) {
   const [loadingMovements, setLoadingMovements] = useState(false)
   const [loadingSummary, setLoadingSummary] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  const [statementFilter, setStatementFilter] = useState<'all' | 'cuenta_ahorro' | 'tarjeta_credito'>('all')
   const [monthStatuses, setMonthStatuses] = useState<Record<string, string>>({})
   const { lang, t } = useLanguage()
   const MONTH_NAMES = lang === 'en' ? MONTH_NAMES_EN : MONTH_NAMES_ES
@@ -577,6 +578,8 @@ export function MesAMes({ categories }: MesAMesProps) {
     setLoadingMovements(true)
     setLoadingSummary(true)
 
+    setStatementFilter('all')
+
     fetchMovements({ calendar_month: ym })
       .then(setMovements)
       .catch(() => setMovements([]))
@@ -616,6 +619,19 @@ export function MesAMes({ categories }: MesAMesProps) {
     return st === 'tarjeta_credito'
   })
   const showMultiStatementBanner = creditMonthIds.length > 1
+
+  // Statement type tabs — only shown when the selected month has both types
+  const hasAhorro  = movements.some(m => m.statement_type === 'cuenta_ahorro')
+  const hasCredito = movements.some(m => m.statement_type === 'tarjeta_credito')
+  const showStatementTabs = hasAhorro && hasCredito
+
+  const countAll     = movements.length
+  const countAhorro  = movements.filter(m => m.statement_type === 'cuenta_ahorro').length
+  const countCredito = movements.filter(m => m.statement_type === 'tarjeta_credito').length
+
+  const filteredMovements = statementFilter === 'all'
+    ? movements
+    : movements.filter(m => m.statement_type === statementFilter)
 
   if (calMonths.length === 0 && !loadingMovements && !loadingSummary) {
     return (
@@ -750,15 +766,58 @@ export function MesAMes({ categories }: MesAMesProps) {
               </div>
             )}
 
+            {/* Statement type tabs — only when both types exist */}
+            {showStatementTabs && (
+              <div className="flex items-center gap-2 mb-3">
+                {(
+                  [
+                    { key: 'all',             label: 'Todos',    icon: '📋', count: countAll },
+                    { key: 'cuenta_ahorro',   label: 'Ahorro',   icon: '🏦', count: countAhorro },
+                    { key: 'tarjeta_credito', label: 'Crédito',  icon: '💳', count: countCredito },
+                  ] as const
+                ).map(tab => {
+                  const active = statementFilter === tab.key
+                  return (
+                    <button
+                      key={tab.key}
+                      onClick={() => setStatementFilter(tab.key)}
+                      className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg font-medium transition-all"
+                      style={{
+                        background: active ? 'var(--accent-primary)' : 'var(--bg-secondary)',
+                        border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--border)'}`,
+                        color: active ? '#fff' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <span>{tab.icon}</span>
+                      <span>{tab.label}</span>
+                      <span
+                        className="text-xs px-1.5 py-0.5 rounded-full font-mono"
+                        style={{
+                          background: active ? 'rgba(255,255,255,0.2)' : 'var(--bg-tertiary)',
+                          color: active ? '#fff' : 'var(--text-muted)',
+                        }}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             {/* Movements */}
             <MovementsTable
-              key={selected}
-              movements={movements}
+              key={`${selected}-${statementFilter}`}
+              movements={filteredMovements}
               categories={categories}
               onFiltersChange={handleFiltersChange}
               onRefresh={() => loadData(selected)}
               loading={loadingMovements}
-              statementType={movements.some(m => m.statement_type === 'tarjeta_credito') ? 'tarjeta_credito' : 'cuenta_ahorro'}
+              statementType={
+                statementFilter === 'tarjeta_credito' ? 'tarjeta_credito'
+                : statementFilter === 'cuenta_ahorro'  ? 'cuenta_ahorro'
+                : filteredMovements.some(m => m.statement_type === 'tarjeta_credito') ? 'tarjeta_credito' : 'cuenta_ahorro'
+              }
             />
           </>
         )}

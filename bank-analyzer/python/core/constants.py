@@ -7,12 +7,19 @@ FIXED_CHARGE_KEYWORDS: tuple[str, ...] = (
     'COBRO CUOTA MANEJO',
 )
 
-# Keywords used to detect Falabella-related debit entries in a savings account.
+# Keywords used to detect credit-card payment debits in a savings account.
+# Covers both Falabella/CMR and Davivienda credit cards.
+# Davivienda CC payments appear as: "Pago Tarj. Credito N4471... App Davivienda"
 FALABELLA_PAYMENT_KEYWORDS: tuple[str, ...] = (
     'FALABELLA',
     'BANCO FALABELLA',
     'CMR',
+    'PAGO TARJ',        # Davivienda: "Pago Tarj. Credito N4471..."
+    'TARJ. CREDITO',    # alternative short form
+    'TARJETA CREDITO',  # unabbreviated form
 )
+# Alias for clarity in new code
+CC_PAYMENT_KEYWORDS = FALABELLA_PAYMENT_KEYWORDS
 
 # Keywords used to identify salary / primary income credits.
 SALARY_KEYWORDS: tuple[str, ...] = (
