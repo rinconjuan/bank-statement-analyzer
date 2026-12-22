@@ -9,6 +9,10 @@ def _normalize(text: str) -> str:
     return unicodedata.normalize('NFD', text.lower()).encode('ascii', 'ignore').decode('ascii')
 
 
+def normalized_description(text: str) -> str:
+    return ' '.join(_normalize(text).split())
+
+
 def categorize_movement(description: str, categories: list, user_rules: list | None = None) -> int | None:
     """Find category_id for a movement description using keyword matching.
 
@@ -23,8 +27,9 @@ def categorize_movement(description: str, categories: list, user_rules: list | N
 
     # ── 1. Check user-defined rules first ────────────────────────────────────
     if user_rules:
+        exact = normalized_description(description)
         for rule in user_rules:
-            if _normalize(rule.description_fragment) in desc_norm:
+            if normalized_description(rule.description_fragment) == exact and exact:
                 return rule.category_id
 
     # ── 2. Fall back to keyword matching ─────────────────────────────────────
@@ -44,23 +49,24 @@ def categorize_movement(description: str, categories: list, user_rules: list | N
     return None
 
 
-def save_user_rule(db: Session, description: str, category_id: int):
+def save_user_rule(db: Session, description: str, category_id: int | None):
     """Persist a manual category assignment as a reusable rule.
 
-    Uses the full description as the fragment.  Any future movement whose
-    description contains this text will be classified to the same category.
+    Uses the normalized full description to classify future movements with the same name.
     """
     fragment = description.strip()
     if not fragment:
         return
-    existing = db.query(UserCategoryRule).filter(
-        UserCategoryRule.description_fragment == fragment
-    ).first()
+    existing = [r for r in db.query(UserCategoryRule).all()
+                if normalized_description(r.description_fragment) == normalized_description(fragment)]
     if existing:
-        existing.category_id = category_id
-    else:
+        for rule in existing:
+            if category_id is None:
+                db.delete(rule)
+            else:
+                rule.category_id = category_id
+    elif category_id is not None:
         db.add(UserCategoryRule(description_fragment=fragment, category_id=category_id))
-    db.commit()
 
 
 def auto_categorize_movements(db: Session, month_id: int, statement_type: str = 'cuenta_ahorro'):

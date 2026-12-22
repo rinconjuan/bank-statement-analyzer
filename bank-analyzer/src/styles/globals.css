@@ -2,6 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
+.cardinal-review-row {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+.cardinal-review-actions { display: flex; gap: 4px; }
+.cardinal-review-actions button {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  font-size: 12px;
+}
+.cardinal-review-actions button[aria-pressed='true'] {
+  background: var(--accent-primary);
+  color: white;
+  border-color: var(--accent-primary);
+}
+.cardinal-review-actions .cardinal-review-exclude[aria-pressed='true'] {
+  background: #a52a3d;
+  border-color: #a52a3d;
+}
+.cardinal-review-fields { display: grid; grid-template-columns: 1.2fr 1fr .9fr; gap: 8px; }
+.cardinal-review-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.cardinal-review-field input, .cardinal-review-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.cardinal-review-field input:disabled, .cardinal-review-field select:disabled { opacity: .55; }
+
 .cardinal-dialog {
   width: min(420px, calc(100vw - 40px));
   max-width: none;

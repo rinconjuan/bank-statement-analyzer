@@ -13,7 +13,7 @@ const STATEMENT_TYPE_VALUES = [
 ] as const
 
 export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [preview, setPreview] = useState<UploadResponse | null>(null)
@@ -119,30 +119,60 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
 
         {review ? (
           <div className="space-y-3">
-            <h3 className="font-semibold">{'Revisar movimientos'}</h3>
+            <h3 className="font-semibold">{lang === 'es' ? 'Revisar movimientos similares' : 'Review similar movements'}</h3>
+            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+              {lang === 'es'
+                ? 'Para cada movimiento, elige Conservar si es válido o Excluir si está repetido por error. Solo se guardarán los movimientos que conserves.'
+                : 'For each movement, choose Keep if it is valid or Exclude if it is an accidental duplicate. Only kept movements will be saved.'}
+            </p>
             {review.warnings.map((w, i) => <p key={i} className="text-sm">{w}</p>)}
-            <div className="space-y-3 max-h-80 overflow-y-auto">
-              {review.rows.map(row => (
-                <div key={row.index} className="rounded-xl p-3 space-y-2" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
-                  <label className="flex items-center gap-2 text-xs">
-                    <input type="checkbox" checked={!row.remove} onChange={e => editReview(row.index, { remove: !e.target.checked })} />
-                    { 'Coincidencia sospechosa ? conservar' }
+            <div className="cardinal-review-list space-y-3 max-h-80 overflow-y-auto">
+              {review.rows.map((row, position) => (
+                <div key={row.index} className="cardinal-review-row rounded-xl p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">{lang === 'es' ? 'Movimiento' : 'Movement'} {position + 1}</span>
+                    <div className="cardinal-review-actions" role="group" aria-label={lang === 'es' ? 'Decisión del movimiento' : 'Movement decision'}>
+                      <button type="button" aria-pressed={!row.remove} onClick={() => editReview(row.index, { remove: false })}>
+                        {lang === 'es' ? 'Conservar' : 'Keep'}
+                      </button>
+                      <button type="button" aria-pressed={!!row.remove} className="cardinal-review-exclude" onClick={() => editReview(row.index, { remove: true })}>
+                        {lang === 'es' ? 'Excluir' : 'Exclude'}
+                      </button>
+                    </div>
+                  </div>
+                  <label className="cardinal-review-field">
+                    {lang === 'es' ? 'Descripción' : 'Description'}
+                    <input disabled={!!row.remove} value={row.description} onChange={e => editReview(row.index, { description: e.target.value })} />
                   </label>
-                  <input className="w-full rounded px-2 py-1" aria-label="Descripción" value={row.description} onChange={e => editReview(row.index, { description: e.target.value })} />
-                  <div className="flex gap-2">
-                    <input className="w-28 rounded px-2 py-1" aria-label="Fecha DD/MM/AAAA" value={row.date} onChange={e => editReview(row.index, { date: e.target.value })} />
-                    <input className="w-28 rounded px-2 py-1" type="number" min="0.01" step="0.01" aria-label="Importe" value={row.amount} onChange={e => editReview(row.index, { amount: Number(e.target.value) })} />
-                    <select className="rounded px-2 py-1" aria-label="Tipo" value={row.type} onChange={e => editReview(row.index, { type: e.target.value as ReviewMovement['type'] })}>
-                      <option value="Ingreso">Ingreso</option><option value="Egreso">Egreso</option>
-                    </select>
+                  <div className="cardinal-review-fields">
+                    <label className="cardinal-review-field">
+                      {lang === 'es' ? 'Fecha' : 'Date'}
+                      <input disabled={!!row.remove} placeholder="DD/MM/AAAA" value={row.date} onChange={e => editReview(row.index, { date: e.target.value })} />
+                    </label>
+                    <label className="cardinal-review-field">
+                      {lang === 'es' ? 'Monto' : 'Amount'}
+                      <input disabled={!!row.remove} type="number" min="0.01" step="0.01" value={row.amount} onChange={e => editReview(row.index, { amount: Number(e.target.value) })} />
+                    </label>
+                    <label className="cardinal-review-field">
+                      {lang === 'es' ? 'Tipo' : 'Type'}
+                      <select disabled={!!row.remove} value={row.type} onChange={e => editReview(row.index, { type: e.target.value as ReviewMovement['type'] })}>
+                        <option value="Ingreso">{lang === 'es' ? 'Ingreso' : 'Income'}</option>
+                        <option value="Egreso">{lang === 'es' ? 'Egreso' : 'Expense'}</option>
+                      </select>
+                    </label>
                   </div>
                 </div>
               ))}
             </div>
+            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              {lang === 'es' ? 'Se guardarán' : 'Will be saved'} {review.rows.filter(row => !row.remove).length} / {review.rows.length}
+            </p>
             {error && <p className="text-sm" style={{ color: 'var(--accent-red)' }}>{error}</p>}
             <div className="flex gap-2">
-              <button disabled={uploading} onClick={saveReview} className="flex-1 rounded-lg py-2" style={{ background: 'var(--accent-primary)', color: '#fff' }}>Guardar revisión</button>
-              <button onClick={() => { setReview(null); setError(null) }}>Cancelar</button>
+              <button disabled={uploading} onClick={saveReview} className="flex-1 rounded-lg py-2" style={{ background: 'var(--accent-primary)', color: '#fff' }}>
+                {lang === 'es' ? 'Guardar selección' : 'Save selection'}
+              </button>
+              <button onClick={() => { setReview(null); setError(null) }} className="rounded-lg px-3" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}>{lang === 'es' ? 'Cancelar' : 'Cancel'}</button>
             </div>
           </div>
         ) : passwordMode ? (

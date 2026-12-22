@@ -4,14 +4,14 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from models.database import get_db, Movement, Month
+from models.database import get_db, Movement, Month, Category
 from models.schemas import (
     Movement as MovementSchema, MovementUpdate,
     MovementsSummary, CategorySummary, MonthlyExpenseBreakdown,
     TrendsReport, MonthlyTotal, CategoryTrend, CategoryTrendPoint,
     RecurringCharge, RecurringOccurrence, SavingsTrendPoint,
 )
-from core.categorizer import save_user_rule
+from core.categorizer import save_user_rule, normalized_description
 from core.constants import INTERNAL_MOVEMENT_KEYWORDS
 
 router = APIRouter()
@@ -84,11 +84,18 @@ def update_movement(movement_id: int, update: MovementUpdate, db: Session = Depe
     movement = db.query(Movement).filter(Movement.id == movement_id).first()
     if not movement:
         raise HTTPException(404, 'Movement not found')
-    if update.category_id is not None:
+    if 'category_id' in update.model_fields_set:
+        if update.category_id is not None and not db.get(Category, update.category_id):
+            raise HTTPException(404, 'Category not found')
         movement.category_id = update.category_id
-        # Persist a user rule so future auto-categorization learns from this change
         save_user_rule(db, movement.description, update.category_id)
-    if update.note is not None:
+        if update.apply_to_matching:
+            key = normalized_description(movement.description)
+            if key:
+                for other in db.query(Movement).all():
+                    if normalized_description(other.description) == key:
+                        other.category_id = update.category_id
+    if 'note' in update.model_fields_set:
         movement.note = update.note
     if update.applies_this_month is not None:
         movement.applies_this_month = update.applies_this_month

@@ -56,6 +56,7 @@ class MovementCreate(MovementBase):
 
 class MovementUpdate(BaseModel):
     category_id: int | None = None
+    apply_to_matching: bool = False
     note: str | None = None
     applies_this_month: bool | None = None
 

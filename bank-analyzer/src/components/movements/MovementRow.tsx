@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Movement, Category, updateMovement } from '../../services/api'
+import { Movement, Category, updateMovement, createCategory } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translateCategoryName } from '../../i18n/categories'
 import { useThemeColors, hexAlpha } from '../../hooks/useThemeColors'
@@ -21,6 +21,11 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
   const [selectedCat, setSelectedCat] = useState<number | null>(movement.category_id)
   const [note, setNote] = useState(movement.note ?? '')
   const [saving, setSaving] = useState(false)
+  const [applyMatching, setApplyMatching] = useState(true)
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [createdCategory, setCreatedCategory] = useState<Category | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const colors = useThemeColors()
   const isIncome = movement.type === 'Ingreso'
@@ -41,12 +46,34 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
   const handleSave = async () => {
     setSaving(true)
     try {
-      await updateMovement(movement.id, { category_id: selectedCat, note: note || null })
+      const changed = selectedCat !== movement.category_id
+      await updateMovement(movement.id, {
+        ...(changed ? { category_id: selectedCat, apply_to_matching: applyMatching } : {}),
+        note: note || null,
+      })
       setEditing(false)
       onUpdated()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (lang === 'es' ? 'No se pudo guardar' : 'Could not save'))
     } finally {
       setSaving(false)
     }
+  }
+
+  const handleCreate = async () => {
+    if (!newName.trim()) return
+    setSaving(true)
+    setError(null)
+    try {
+      const category = await createCategory({ name: newName.trim(), keywords: [], color: '#6366f1', icon: '📦' })
+      setCreatedCategory(category)
+      setSelectedCat(category.id)
+      setCreating(false)
+      setNewName('')
+      window.dispatchEvent(new Event('categories-changed'))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (lang === 'es' ? 'No se pudo crear la categoría' : 'Could not create category'))
+    } finally { setSaving(false) }
   }
 
   const cat = movement.category
@@ -150,7 +177,8 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
       )}
       <td className="px-4 py-2.5">
         {editing ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 min-w-48">
+            <div className="flex flex-wrap items-center gap-2">
             <select
               value={selectedCat ?? ''}
               onChange={(e) => setSelectedCat(e.target.value ? Number(e.target.value) : null)}
@@ -161,7 +189,13 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.icon} {translateCategoryName(c.name, lang)}</option>
               ))}
+              {createdCategory && !categories.some(c => c.id === createdCategory.id) &&
+                <option value={createdCategory.id}>{createdCategory.icon} {createdCategory.name}</option>}
             </select>
+            <button type="button" onClick={() => { setCreating(!creating); setError(null) }}
+              className="text-xs px-2 py-1 rounded" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}>
+              {lang === 'es' ? '+ Nueva categoría' : '+ New category'}
+            </button>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -170,15 +204,36 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
               style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}
             />
             <button onClick={handleSave} disabled={saving} className="text-xs px-2 py-1 rounded" style={{ background: 'var(--accent-primary)', color: '#fff' }}>
-              {saving ? '...' : '✓'}
+              {saving ? (lang === 'es' ? 'Guardando…' : 'Saving…') : (lang === 'es' ? 'Guardar' : 'Save')}
             </button>
             <button onClick={() => setEditing(false)} className="text-xs px-2 py-1 rounded" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
-              ✕
+              {lang === 'es' ? 'Cancelar' : 'Cancel'}
             </button>
+            </div>
+            {creating && <div className="flex flex-wrap gap-2">
+              <input value={newName} onChange={e => setNewName(e.target.value)}
+                placeholder={lang === 'es' ? 'Nombre de categoría' : 'Category name'}
+                className="text-xs rounded px-2 py-1"
+                style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
+              <button disabled={saving || !newName.trim()} onClick={handleCreate} className="text-xs px-2 py-1 rounded"
+                style={{ background: 'var(--accent-primary)', color: '#fff' }}>{lang === 'es' ? 'Crear' : 'Create'}</button>
+            </div>}
+            <label className="flex items-start gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <input type="checkbox" checked={applyMatching} onChange={e => setApplyMatching(e.target.checked)} />
+              {lang === 'es' ? 'Aplicar también a movimientos con el mismo nombre en todos los meses' : 'Apply to movements with the same name across all months'}
+            </label>
+            {error && <span role="alert" className="text-xs" style={{ color: 'var(--accent-red)' }}>{error}</span>}
           </div>
         ) : (
           <button
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setSelectedCat(movement.category_id)
+              setNote(movement.note ?? '')
+              setApplyMatching(true)
+              setCreating(false)
+              setError(null)
+              setEditing(true)
+            }}
             className="flex items-center gap-1.5 group"
           >
             {cat ? (

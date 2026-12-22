@@ -183,7 +183,7 @@ export const fetchMovements = (params: { month_id?: number; calendar_month?: str
   return request<Movement[]>(`/api/v1/movements?${qs}`)
 }
 
-export const updateMovement = (id: number, data: { category_id?: number | null; note?: string | null }) =>
+export const updateMovement = (id: number, data: { category_id?: number | null; note?: string | null; apply_to_matching?: boolean }) =>
   request<Movement>(`/api/v1/movements/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

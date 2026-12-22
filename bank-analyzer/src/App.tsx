@@ -27,14 +27,18 @@ export default function App() {
   const { confirm } = useDialogs()
 
   const { months, refresh: refreshMonths, remove: removeMonth } = useMonths()
-  const { categories, create: createCategory, update: updateCategory, remove: removeCategory } = useCategories()
+  const { categories, refresh: refreshCategories, create: createCategory, update: updateCategory, remove: removeCategory } = useCategories()
 
   const { summary, refresh: refreshMovements } = useMovements({ month_id: activeMonthId ?? undefined })
   useEffect(() => {
     const refresh = () => { void refreshMonths(); void refreshMovements() }
     window.addEventListener('transactions-reclassified', refresh)
-    return () => window.removeEventListener('transactions-reclassified', refresh)
-  }, [refreshMonths, refreshMovements])
+    window.addEventListener('categories-changed', refreshCategories)
+    return () => {
+      window.removeEventListener('transactions-reclassified', refresh)
+      window.removeEventListener('categories-changed', refreshCategories)
+    }
+  }, [refreshMonths, refreshMovements, refreshCategories])
 
   useEffect(() => {
     if (activeMonthId === null && months.length > 0) {
