@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Category, reclassifyCategory, ReclassificationResult } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useDialogs } from '../../contexts/DialogContext'
 
 interface CategoryEditorProps {
   categories: Category[]
@@ -25,7 +26,8 @@ function KeywordChip({ value, onRemove }: { value: string; onRemove: () => void 
 }
 
 function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category; allCategories: Category[]; onUpdate: (id: number, data: Partial<Omit<Category, 'id'>>) => Promise<void>; onDelete: (id: number, replacementCategoryId?: number) => Promise<void> }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { confirm, choose, notify } = useDialogs()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(cat.name)
   const [color, setColor] = useState(cat.color)
@@ -57,7 +59,7 @@ function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category
       const result = await reclassifyCategory(cat.id, true, includeManual)
       setReview(null)
       window.dispatchEvent(new Event('transactions-reclassified'))
-      window.alert(`Movimientos reclasificados: ${result.applied}`)
+      await notify(lang === 'es' ? `Movimientos reclasificados: ${result.applied}` : `Movements reclassified: ${result.applied}`)
     } catch (err) {
       setReviewError(err instanceof Error ? err.message : 'Error al reclasificar')
     } finally { setBusy(false) }
@@ -66,27 +68,26 @@ function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category
 
   const handleDelete = async () => {
     const alternatives = allCategories.filter((c) => c.id !== cat.id)
-    const confirmDelete = window.confirm(t('catEditor.confirmDelete', { name: cat.name }))
+    const confirmDelete = await confirm({
+      title: t('catEditor.deleteBtn'),
+      message: lang === 'es' ? `¿Eliminar la categoría "${cat.name}"?` : `Delete category "${cat.name}"?`,
+      danger: true,
+      confirmLabel: t('catEditor.deleteBtn'),
+    })
     if (!confirmDelete) return
 
     let replacementCategoryId: number | undefined
     if (alternatives.length > 0) {
-      const wantsReassign = window.confirm(t('catEditor.confirmReassign'))
-      if (wantsReassign) {
-        const options = alternatives.map((c) => `${c.id}: ${c.icon} ${c.name}`).join('\n')
-        const input = window.prompt(
-          `${t('catEditor.reassignPrompt')}\n\n${options}`,
-          String(alternatives[0].id)
-        )
-        if (input === null) return
-        const parsed = Number(input)
-        const valid = Number.isInteger(parsed) && alternatives.some((c) => c.id === parsed)
-        if (!valid) {
-          window.alert(t('catEditor.invalidId'))
-          return
-        }
-        replacementCategoryId = parsed
-      }
+      const choice = await choose({
+        title: lang === 'es' ? 'Reasignar movimientos' : 'Reassign movements',
+        message: lang === 'es' ? 'Selecciona la categoría de destino para los movimientos.' : 'Select a destination category for the movements.',
+        choices: [
+          { value: 'none', label: lang === 'es' ? 'Eliminar sin reasignar' : 'Delete without reassignment' },
+          ...alternatives.map(c => ({ value: String(c.id), label: `${c.icon} ${c.name}` })),
+        ],
+      })
+      if (choice === null) return
+      if (choice !== 'none') replacementCategoryId = Number(choice)
     }
 
     await onDelete(cat.id, replacementCategoryId)

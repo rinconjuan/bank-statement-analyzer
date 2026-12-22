@@ -1,4 +1,4 @@
-﻿import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+﻿import { app, BrowserWindow, ipcMain } from 'electron'
 import { autoUpdater } from 'electron-updater'
 
 export type UpdaterState = 'idle' | 'checking' | 'available' | 'not-available' | 'downloaded' | 'error'
@@ -54,18 +54,8 @@ export function setupAutoUpdater(window: BrowserWindow, stopBackend: () => void)
 
   ipcMain.handle('updater:install', async () => {
     if (status.state !== 'downloaded' || !currentWindow || currentWindow.isDestroyed()) return
-    const result = await dialog.showMessageBox(currentWindow, {
-      type: 'question',
-      buttons: ['Reiniciar y actualizar / Restart and update', 'Cancelar / Cancel'],
-      defaultId: 1,
-      cancelId: 1,
-      message: '¿Instalar la actualización ahora? / Install the update now?',
-      detail: 'Finaliza cualquier importación antes de continuar. / Finish any import before continuing.',
-    })
-    if (result.response === 0) {
-      stopBackend()
-      autoUpdater.quitAndInstall(false, true)
-    }
+    stopBackend()
+    autoUpdater.quitAndInstall(false, true)
   })
 
   let checking = false

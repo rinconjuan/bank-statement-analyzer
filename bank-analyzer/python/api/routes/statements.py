@@ -108,7 +108,7 @@ async def upload_statement(
             if not movements_data:
                 raise ValueError()
         except (ValueError, TypeError, KeyError, OverflowError):
-            raise HTTPException(422, 'Cambios de revisi?n inv?lidos')
+            raise HTTPException(422, 'Cambios de revisión inválidos')
     warnings = validate_statement(movements_data, pdf_meta)
     if warnings and not confirm_warnings:
         rows = [dict(index=i, date=movements_data[i]['date'], description=movements_data[i]['description'],
@@ -136,7 +136,7 @@ async def upload_statement(
         if len(parts) == 3:
             day, month_num, year = int(parts[0]), int(parts[1]), int(parts[2])
         elif len(parts) == 2:
-            raise HTTPException(422, 'No se pudo determinar el a?o del extracto')
+            raise HTTPException(422, 'No se pudo determinar el año del extracto')
         else:
             now = datetime.now()
             month_num, year = now.month, now.year

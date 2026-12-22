@@ -7,6 +7,7 @@ import { setupAutoUpdater } from './updater'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
+app.setName('CARDINAL')
 
 // Keep the existing data directory when the product name changes.
 const userDataPath = path.join(app.getPath('appData'), 'bank-analyzer')
@@ -49,7 +50,7 @@ async function createWindow(): Promise<void> {
     // Note: the Electron main process has no access to the React i18n context,
     // so the message is shown in both supported languages (ES / EN).
     dialog.showErrorBox(
-      'Error al iniciar el backend / Backend startup error',
+      'CARDINAL - Backend startup error',
       `No se pudo iniciar el servicio de backend.\n` +
       `Could not start the backend service.\n\n` +
       `${err instanceof Error ? err.message : String(err)}\n\n` +

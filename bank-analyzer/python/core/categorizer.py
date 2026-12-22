@@ -111,6 +111,6 @@ def category_reclassification_preview(db: Session, category_id: int, include_man
             continue
         protected = desc.strip() in manual and manual[desc.strip()] == m.category_id
         rows.append({'id': m.id, 'date': m.date, 'description': m.description,
-                     'amount': m.amount, 'type': m.type, 'category': categories.get(m.category_id, 'Sin categor?a'),
+                     'amount': m.amount, 'type': m.type, 'category': categories.get(m.category_id, 'Sin categoría'),
                      'keyword': matched[0], 'manual': protected, 'eligible': include_manual or not protected})
     return rows

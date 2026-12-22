@@ -2,6 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
+.cardinal-dialog {
+  width: min(420px, calc(100vw - 40px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
+}
+.cardinal-dialog::backdrop { background: rgba(5, 10, 20, .65); }
+.cardinal-dialog-content { padding: 24px; }
+.cardinal-dialog-brand {
+  color: var(--brand-highlight);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  margin-bottom: 12px;
+}
+.cardinal-dialog h2 { font-size: 20px; font-weight: 650; margin: 0 0 8px; }
+.cardinal-dialog p { color: var(--text-secondary); font-size: 14px; line-height: 1.55; margin: 0; }
+.cardinal-dialog select {
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.cardinal-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.cardinal-dialog-actions button { padding: 9px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.cardinal-dialog-cancel { background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border); }
+.cardinal-dialog-accept, .cardinal-dialog-danger { background: var(--accent-primary); color: white; border: 1px solid transparent; }
+.cardinal-dialog-danger { background: #b92d43; }
+
 :root {
   --bg-primary: #0e1624;
   --bg-secondary: #172235;

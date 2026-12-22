@@ -3,6 +3,7 @@ import { CardinalIcon } from './CardinalIcon'
 import { MonthWithStats } from '../../services/api'
 import { getExportUrl } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useDialogs } from '../../contexts/DialogContext'
 
 const MONTH_NAMES_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 const MONTH_NAMES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -14,6 +15,7 @@ interface TopBarProps {
 
 export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
   const { lang, setLang, t } = useLanguage()
+  const { confirm } = useDialogs()
   const MONTH_NAMES = lang === 'en' ? MONTH_NAMES_EN : MONTH_NAMES_ES
   const [updaterState, setUpdaterState] = useState<string>('idle')
   const [updaterVersion, setUpdaterVersion] = useState<string | undefined>(undefined)
@@ -77,7 +79,16 @@ export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
 
         {updaterState === 'downloaded' && (
           <button
-            onClick={() => window.electronAPI?.installUpdate()}
+            onClick={async () => {
+              const approved = await confirm({
+                title: lang === 'es' ? 'Actualizar CARDINAL' : 'Update CARDINAL',
+                message: lang === 'es'
+                  ? 'Finaliza cualquier importación antes de reiniciar e instalar la actualización.'
+                  : 'Finish any imports before restarting and installing the update.',
+                confirmLabel: lang === 'es' ? 'Reiniciar y actualizar' : 'Restart and update',
+              })
+              if (approved) await window.electronAPI?.installUpdate()
+            }}
             className="text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-80 font-medium"
             style={{ background: 'var(--accent-green)', color: '#fff' }}
             title={t('topBar.updateTooltip')}

@@ -23,7 +23,7 @@ def parse_savings(file_path: str, full_text: str, password: str | None = None) -
     # PDF extraction may join label words (INFORMEDELMES, SaldoAnterior).
     year_m = re.search(r'INFORME\s*DEL\s*MES\s*[:\s]+[A-Za-z??????????]+\s*/\s*(\d{4})', full_text, re.I)
     if not year_m:
-        raise ValueError('No se pudo determinar el a?o del extracto Davivienda')
+        raise ValueError('No se pudo determinar el año del extracto Davivienda')
     year = year_m.group(1)
     davivienda_meta = dict.fromkeys(('saldo_anterior', 'nuevo_saldo', 'saldo_bolsillo'))
     for key, label in (('saldo_anterior', r'saldo\s*anterior'),

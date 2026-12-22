@@ -128,7 +128,7 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
                     <input type="checkbox" checked={!row.remove} onChange={e => editReview(row.index, { remove: !e.target.checked })} />
                     { 'Coincidencia sospechosa ? conservar' }
                   </label>
-                  <input className="w-full rounded px-2 py-1" aria-label="Descripci?n" value={row.description} onChange={e => editReview(row.index, { description: e.target.value })} />
+                  <input className="w-full rounded px-2 py-1" aria-label="Descripción" value={row.description} onChange={e => editReview(row.index, { description: e.target.value })} />
                   <div className="flex gap-2">
                     <input className="w-28 rounded px-2 py-1" aria-label="Fecha DD/MM/AAAA" value={row.date} onChange={e => editReview(row.index, { date: e.target.value })} />
                     <input className="w-28 rounded px-2 py-1" type="number" min="0.01" step="0.01" aria-label="Importe" value={row.amount} onChange={e => editReview(row.index, { amount: Number(e.target.value) })} />
@@ -141,7 +141,7 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
             </div>
             {error && <p className="text-sm" style={{ color: 'var(--accent-red)' }}>{error}</p>}
             <div className="flex gap-2">
-              <button disabled={uploading} onClick={saveReview} className="flex-1 rounded-lg py-2" style={{ background: 'var(--accent-primary)', color: '#fff' }}>Guardar revisi?n</button>
+              <button disabled={uploading} onClick={saveReview} className="flex-1 rounded-lg py-2" style={{ background: 'var(--accent-primary)', color: '#fff' }}>Guardar revisión</button>
               <button onClick={() => { setReview(null); setError(null) }}>Cancelar</button>
             </div>
           </div>

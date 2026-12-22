@@ -15,6 +15,7 @@ import { useMonths } from './hooks/useMonths'
 import { useMovements } from './hooks/useMovements'
 import { useCategories } from './hooks/useCategories'
 import { useLanguage } from './contexts/LanguageContext'
+import { useDialogs } from './contexts/DialogContext'
 import { UploadResponse } from './services/api'
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false)
   const [activeView, setActiveView] = useState<'dashboard' | 'mes_a_mes' | 'tendencias' | 'settings'>('dashboard')
   const { t } = useLanguage()
+  const { confirm } = useDialogs()
 
   const { months, refresh: refreshMonths, remove: removeMonth } = useMonths()
   const { categories, create: createCategory, update: updateCategory, remove: removeCategory } = useCategories()
@@ -51,10 +53,10 @@ export default function App() {
   }, [refreshMonths])
 
   const handleDeleteMonth = useCallback(async (id: number) => {
-    if (!window.confirm(t('sidebar.confirmDelete'))) return
+    if (!(await confirm({ title: t('catEditor.deleteBtn'), message: t('sidebar.confirmDelete'), danger: true, confirmLabel: t('catEditor.deleteBtn') }))) return
     await removeMonth(id)
     if (activeMonthId === id) setActiveMonthId(null)
-  }, [removeMonth, activeMonthId, t])
+  }, [removeMonth, activeMonthId, t, confirm])
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
