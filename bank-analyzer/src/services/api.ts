@@ -308,6 +308,19 @@ export interface TrendsReport {
 export const fetchTrends = () =>
   request<TrendsReport>('/api/v1/movements/trends')
 
+export interface CategoryTrendMovement {
+  month: string
+  id: number
+  date: string
+  description: string
+  amount: number
+  cuota_mes: number
+  statement_type: string
+}
+
+export const fetchCategoryTrendDetail = (categoryId: number | null) =>
+  request<CategoryTrendMovement[]>(`/api/v1/movements/trends/category-detail${categoryId == null ? '' : `?category_id=${categoryId}`}`)
+
 // Monthly unified summary
 export interface SalaryInfo {
   amount: number

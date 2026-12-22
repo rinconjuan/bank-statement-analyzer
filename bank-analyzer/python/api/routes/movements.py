@@ -189,6 +189,27 @@ def get_calendar_months(db: Session = Depends(get_db)):
     return sorted(months, reverse=True)
 
 
+@router.get('/trends/category-detail')
+def category_trend_detail(category_id: Optional[int] = Query(None), db: Session = Depends(get_db)):
+    """Return the same statement-month expense records used by category trends."""
+    query = db.query(Movement, Month).join(Month, Movement.month_id == Month.id).filter(
+        Movement.type == 'Egreso', Movement.category_id == category_id
+    )
+    rows = query.order_by(Month.year, Month.month, Movement.date, Movement.id).all()
+    return [
+        {
+            'month': f'{month.year:04d}-{month.month:02d}',
+            'id': movement.id,
+            'date': movement.date,
+            'description': movement.description,
+            'amount': movement.amount,
+            'cuota_mes': movement.cuota_mes or 0,
+            'statement_type': month.statement_type,
+        }
+        for movement, month in rows
+    ]
+
+
 @router.get('/trends', response_model=TrendsReport)
 def get_trends(db: Session = Depends(get_db)):
     """Compute spending trends across all uploaded statement months.

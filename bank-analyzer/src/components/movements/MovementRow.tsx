@@ -104,8 +104,8 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
     const approved = await confirm({
       title: lang === 'es' ? 'Eliminar movimiento' : 'Delete movement',
       message: lang === 'es'
-        ? `Se eliminará el registro de ${source}. Los demás registros se conservarán. Esta acción no se puede deshacer.`
-        : `The record from ${source} will be deleted. Other records will remain. This cannot be undone.`,
+        ? `¿Eliminar el registro de "${movement.description}" del extracto ${source}? Los demás registros se conservarán. Esta acción no se puede deshacer.`
+        : `Delete "${movement.description}" from statement ${source}? Other records will remain. This cannot be undone.`,
       danger: true,
       confirmLabel: lang === 'es' ? 'Eliminar' : 'Delete',
     })
@@ -222,7 +222,7 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
           )}
         </td>
       )}
-      <td className="px-4 py-2.5">
+      <td className="px-4 py-2.5 cardinal-movement-category">
         {editing ? (
           <div className="flex flex-col gap-2 min-w-48">
             <div className="flex flex-wrap items-center gap-2">
@@ -298,8 +298,12 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
           </button>
         )}
         {!editing && <button type="button" onClick={handleDelete} disabled={saving}
-          className="text-xs mt-2" style={{ color: 'var(--accent-red)' }}>
-          {lang === 'es' ? 'Eliminar registro' : 'Delete record'}
+          className="cardinal-delete-record"
+          aria-label={lang === 'es' ? 'Eliminar registro' : 'Delete record'}
+          title={lang === 'es' ? 'Eliminar registro' : 'Delete record'}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.5 4.5l7 7m0-7l-7 7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
         </button>}
         {!editing && error && <div role="alert" className="text-xs" style={{ color: 'var(--accent-red)' }}>{error}</div>}
       </td>

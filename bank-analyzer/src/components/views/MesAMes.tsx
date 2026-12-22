@@ -209,7 +209,7 @@ interface BalanceCardProps {
 }
 
 function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const style = balanceStyle
   const [detailOpen, setDetailOpen] = useState(false)
 
@@ -290,51 +290,40 @@ function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardP
   // ══════════════════════════════════════════════════════════════════════════
   if (style === 0) {
     const cards = [
-      { label: 'Ingresos',  value: total_income,   color: 'var(--accent-green)', sign: '+', show: has_savings },
-      { label: 'Egresos',   value: totalOut,        color: 'var(--accent-red)',   sign: '-', show: has_savings },
-      { label: 'Diferencia',value: Math.abs(diff),  color: diffColor,             sign: diff >= 0 ? '+' : '-', show: balance != null },
+      { label: t('mesAMes.ingresos'), value: total_income, color: 'var(--accent-green)', sign: '+', show: has_savings },
+      { label: t('mesAMes.egresos'), value: totalOut, color: 'var(--accent-red)', sign: '-', show: has_savings },
+      { label: lang === 'es' ? 'Diferencia' : 'Difference', value: Math.abs(diff), color: diffColor, sign: diff >= 0 ? '+' : '-', show: balance != null },
       { label: t('mesAMes.ownMoney'), value: Math.abs(patrimonio_davivienda), color: patrimonio_davivienda >= 0 ? 'var(--accent-green)' : 'var(--accent-red)', sign: patrimonio_davivienda >= 0 ? '+' : '-', show: hasPatrimonio },
     ].filter(c => c.show)
 
     return (
       <div className="mb-6">
-        {/* Header */}
         <div className="flex items-center gap-2 mb-3">
           <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{t('mesAMes.balanceTitle')}</span>
           <StatusBadge status={month_status} />
         </div>
-
-        {/* KPI row */}
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cards.length}, 1fr)` }}>
-          {cards.map((c) => (
-            <div
-              key={c.label}
-              className="rounded-xl p-4"
-              style={{ background: 'var(--bg-secondary)', border: `1px solid var(--border)`, borderTop: `3px solid ${c.color}` }}
-            >
-              <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{c.label}</div>
-              <div className="text-xl font-bold font-mono" style={{ color: c.color }}>
-                {c.sign}{fmt(c.value)}
+        <div className="cardinal-balance-grid">
+          <section className="cardinal-balance-detail">
+            <h3>{lang === 'es' ? 'Detalle de egresos' : 'Expense breakdown'}</h3>
+            {has_savings && expense_breakdown.length > 0 ? (
+              <div className="cardinal-balance-lines">
+                {expense_breakdown.map((item, i) => (
+                  <div key={i}>
+                    <span>{item.icon} {item.label}</span>
+                    <span className="font-mono" style={{ color: 'var(--accent-red)' }}>-{fmt(item.amount)}</span>
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Expense detail + next payment */}
-        {has_savings && expense_breakdown.length > 0 && (
-          <div className="mt-3 rounded-xl p-4" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-            <div className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>Detalle de egresos</div>
-            <div className="flex flex-col gap-1">
-              {expense_breakdown.map((item, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <span style={{ color: 'var(--text-secondary)' }}>{item.icon} {item.label}</span>
-                  <span className="font-mono" style={{ color: 'var(--accent-red)' }}>-{fmt(item.amount)}</span>
-                </div>
-              ))}
-            </div>
+            ) : <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{lang === 'es' ? 'Sin detalle de egresos disponible.' : 'No expense breakdown available.'}</p>}
             <NextPaymentRow />
+          </section>
+          <div className="cardinal-balance-metrics">
+            {cards.map(c => <div className="cardinal-balance-metric" key={c.label}>
+              <span>{c.label}</span>
+              <strong className="font-mono" style={{ color: c.color }}>{c.sign}{fmt(c.value)}</strong>
+            </div>)}
           </div>
-        )}
+        </div>
         <PartialNotice />
       </div>
     )

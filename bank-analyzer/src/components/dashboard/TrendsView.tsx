@@ -9,6 +9,8 @@ import {
 import { HelpModal } from '../help/HelpModal'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translateCategoryName } from '../../i18n/categories'
+import { CategoryComparisonModal } from './CategoryComparisonModal'
+import { RecurringHistory } from './RecurringHistory'
 
 function formatAmount(n: number): string {
   return new Intl.NumberFormat('es-CO', {
@@ -133,11 +135,12 @@ function SavingsLine({ points }: { points: SavingsTrendPoint[] }) {
 }
 
 // ── Category trend row ────────────────────────────────────────────────────
-function CategoryTrendRow({ cat, t, lang }: { cat: CategoryTrend; t: (k: string, params?: Record<string, string | number>) => string; lang: 'es' | 'en' }) {
+function CategoryTrendRow({ cat, t, lang, onOpen }: { cat: CategoryTrend; t: (k: string, params?: Record<string, string | number>) => string; lang: 'es' | 'en'; onOpen: () => void }) {
   const sparkPoints = cat.points.map((p) => p.total)
   return (
-    <div
-      className="flex items-center gap-3 px-4 py-3 rounded-xl"
+    <button type="button" onClick={onOpen}
+      title={lang === 'es' ? 'Comparar movimientos por mes' : 'Compare monthly movements'}
+      className="flex items-center gap-3 px-4 py-3 rounded-xl text-left w-full cardinal-trend-row"
       style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}
     >
       <span className="text-lg flex-shrink-0">{cat.category_icon}</span>
@@ -164,7 +167,7 @@ function CategoryTrendRow({ cat, t, lang }: { cat: CategoryTrend; t: (k: string,
           {t('trends.monthCount', { n: String(cat.points.filter((p) => p.total > 0).length) })}
         </div>
       </div>
-    </div>
+    </button>
   )
 }
 
@@ -201,16 +204,7 @@ function RecurringRow({ charge, t }: { charge: RecurringCharge; t: (k: string, p
         </div>
         <span className="ml-2 text-xs" style={{ color: 'var(--text-muted)' }}>{expanded ? '▲' : '▼'}</span>
       </button>
-      {expanded && (
-        <div className="px-4 py-3 flex flex-col gap-1" style={{ background: 'var(--bg-secondary)' }}>
-          {charge.occurrences.map((o) => (
-            <div key={`${o.month}-${o.date}`} className="flex items-center justify-between text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>{o.label} — {o.date}</span>
-              <span className="font-mono" style={{ color: 'var(--text-primary)' }}>{formatAmount(o.amount)}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {expanded && <RecurringHistory occurrences={charge.occurrences} />}
     </div>
   )
 }
@@ -221,6 +215,7 @@ export function TrendsView() {
   const [loading, setLoading] = useState(true)
   const [catFilter, setCatFilter] = useState<'all' | 'up' | 'down'>('all')
   const [showHelp, setShowHelp] = useState(false)
+  const [selectedCategory, setSelectedCategory] = useState<CategoryTrend | null>(null)
   const { lang, t } = useLanguage()
 
   useEffect(() => {
@@ -510,7 +505,7 @@ export function TrendsView() {
                   </div>
                 ) : (
                   filteredCats.map((cat) => (
-                    <CategoryTrendRow key={cat.category_id ?? cat.category_name} cat={cat} t={t} lang={lang} />
+                    <CategoryTrendRow key={cat.category_id ?? cat.category_name} cat={cat} t={t} lang={lang} onOpen={() => setSelectedCategory(cat)} />
                   ))
                 )}
               </div>
@@ -542,6 +537,7 @@ export function TrendsView() {
       {showHelp && (
         <HelpModal initialTab="tendencias" onClose={() => setShowHelp(false)} />
       )}
+      {selectedCategory && <CategoryComparisonModal category={selectedCategory} onClose={() => setSelectedCategory(null)} />}
     </div>
   )
 }
