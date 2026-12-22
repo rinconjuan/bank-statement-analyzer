@@ -130,13 +130,26 @@ export const fetchMonths = () => request<MonthWithStats[]>('/api/v1/statements/m
 export const deleteMonth = (id: number) => request<{ ok: boolean }>(`/api/v1/statements/months/${id}`, { method: 'DELETE' })
 
 // Upload
-export async function uploadStatement(file: File, statementType: string = 'cuenta_ahorro', password: string = '', confirmWarnings = false): Promise<UploadResponse> {
+export interface ReviewMovement {
+  index: number
+  date: string
+  description: string
+  amount: number
+  type: 'Ingreso' | 'Egreso'
+  remove?: boolean
+}
+export class StatementReviewError extends Error {
+  constructor(public warnings: string[], public duplicates: ReviewMovement[]) {
+    super(warnings.join('\n'))
+  }
+}
+export async function uploadStatement(file: File, statementType: string = 'cuenta_ahorro', password: string = '', confirmWarnings = false, edits: ReviewMovement[] = []): Promise<UploadResponse> {
   const form = new FormData()
   form.append('file', file)
   form.append('statement_type', statementType)
   form.append('password', password)
   form.append('confirm_warnings', String(confirmWarnings))
-  form.append('confirm_warnings', String(confirmWarnings))
+  form.append('review_edits', JSON.stringify(edits))
   const url = `${getBaseUrl()}/api/v1/statements/upload`
   let res: Response
   try {
@@ -146,9 +159,9 @@ export async function uploadStatement(file: File, statementType: string = 'cuent
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
-    const detail = (err as { detail: string | { code: string; warnings: string[] } }).detail
+    const detail = (err as { detail: string | { code: string; warnings: string[]; duplicates: ReviewMovement[] } }).detail
     if (typeof detail === 'object' && detail?.code === 'PDF_REVIEW_REQUIRED') {
-      throw new Error('PDF_REVIEW_REQUIRED:' + detail.warnings.join('\n'))
+      throw new StatementReviewError(detail.warnings, detail.duplicates ?? [])
     }
     if (detail === 'PDF_PASSWORD_REQUIRED') throw new Error('PDF_PASSWORD_REQUIRED')
     throw new Error(friendlyError(res.status, typeof detail === 'string' ? detail : ''))

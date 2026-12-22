@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from 'react'
-import { uploadStatement, UploadResponse } from '../../services/api'
+import { uploadStatement, UploadResponse, StatementReviewError, ReviewMovement } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 
 interface UploadZoneProps {
@@ -22,28 +22,24 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [passwordMode, setPasswordMode] = useState(false)
   const [password, setPassword] = useState('')
+  const [review, setReview] = useState<{ file: File; pwd: string; warnings: string[]; rows: ReviewMovement[] } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const doUpload = useCallback(async (file: File, pwd: string = '') => {
     setUploading(true)
     setError(null)
     try {
-      let result: UploadResponse
-      try {
-        result = await uploadStatement(file, statementType, pwd)
-      } catch (err) {
-        const message = err instanceof Error ? err.message : ''
-        if (!message.startsWith('PDF_REVIEW_REQUIRED:')) throw err
-        if (!window.confirm(message.slice('PDF_REVIEW_REQUIRED:'.length) + '\n?Deseas guardar de todos modos?')) return
-        result = await uploadStatement(file, statementType, pwd, true)
-      }
+      const result = await uploadStatement(file, statementType, pwd)
       setPreview(result)
       setPasswordMode(false)
       setPendingFile(null)
       setPassword('')
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('upload.errorFile')
-      if (msg === 'PDF_PASSWORD_REQUIRED') {
+      if (e instanceof StatementReviewError) {
+        setReview({ file, pwd, warnings: e.warnings, rows: e.duplicates })
+        setPasswordMode(false)
+      } else if (msg === 'PDF_PASSWORD_REQUIRED') {
         setPendingFile(file)
         setPasswordMode(true)
         if (pwd) {
@@ -58,6 +54,25 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
       setUploading(false)
     }
   }, [statementType, t])
+
+  const saveReview = async () => {
+    if (!review) return
+    setUploading(true)
+    setError(null)
+    try {
+      const result = await uploadStatement(review.file, statementType, review.pwd, true, review.rows)
+      setReview(null)
+      setPreview(result)
+      setPendingFile(null)
+      setPassword('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('upload.errorFile'))
+    } finally { setUploading(false) }
+  }
+
+  const editReview = (index: number, change: Partial<ReviewMovement>) => {
+    setReview(current => current && ({ ...current, rows: current.rows.map(row => row.index === index ? { ...row, ...change } : row) }))
+  }
 
   const handleFile = useCallback(async (file: File) => {
     if (!file.name.toLowerCase().endsWith('.pdf')) {
@@ -101,7 +116,35 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
           {t('upload.title')}
         </h2>
 
-        {passwordMode ? (
+        {review ? (
+          <div className="space-y-3">
+            <h3 className="font-semibold">{'Revisar movimientos'}</h3>
+            {review.warnings.map((w, i) => <p key={i} className="text-sm">{w}</p>)}
+            <div className="space-y-3 max-h-80 overflow-y-auto">
+              {review.rows.map(row => (
+                <div key={row.index} className="rounded-xl p-3 space-y-2" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+                  <label className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={!row.remove} onChange={e => editReview(row.index, { remove: !e.target.checked })} />
+                    { 'Coincidencia sospechosa ? conservar' }
+                  </label>
+                  <input className="w-full rounded px-2 py-1" aria-label="Descripci?n" value={row.description} onChange={e => editReview(row.index, { description: e.target.value })} />
+                  <div className="flex gap-2">
+                    <input className="w-28 rounded px-2 py-1" aria-label="Fecha DD/MM/AAAA" value={row.date} onChange={e => editReview(row.index, { date: e.target.value })} />
+                    <input className="w-28 rounded px-2 py-1" type="number" min="0.01" step="0.01" aria-label="Importe" value={row.amount} onChange={e => editReview(row.index, { amount: Number(e.target.value) })} />
+                    <select className="rounded px-2 py-1" aria-label="Tipo" value={row.type} onChange={e => editReview(row.index, { type: e.target.value as ReviewMovement['type'] })}>
+                      <option value="Ingreso">Ingreso</option><option value="Egreso">Egreso</option>
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {error && <p className="text-sm" style={{ color: 'var(--accent-red)' }}>{error}</p>}
+            <div className="flex gap-2">
+              <button disabled={uploading} onClick={saveReview} className="flex-1 rounded-lg py-2" style={{ background: 'var(--accent-primary)', color: '#fff' }}>Guardar revisi?n</button>
+              <button onClick={() => { setReview(null); setError(null) }}>Cancelar</button>
+            </div>
+          </div>
+        ) : passwordMode ? (
           /* ── Password prompt ── */
           <div>
             <div className="rounded-xl p-4 mb-4 text-center" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>

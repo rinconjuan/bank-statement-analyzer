@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from collections import defaultdict
 import tempfile
+import json
 import os
 from datetime import datetime
 
@@ -10,8 +11,7 @@ from models.schemas import (
     UploadResponse, MonthWithStats, Movement as MovementSchema, CreditSummary, CreditSummaryMonth,
 )
 from core.pdf_parser import parse_pdf, PDFPasswordRequiredError
-from core.statement_validation import validate_statement
-from core.statement_validation import validate_statement
+from core.statement_validation import validate_statement, duplicate_indices
 from core.categorizer import auto_categorize_movements
 from core.constants import FIXED_CHARGE_KEYWORDS, INTERNAL_MOVEMENT_KEYWORDS
 
@@ -44,6 +44,7 @@ async def upload_statement(
     statement_type: str = Form('cuenta_ahorro'),
     password: str = Form(''),
     confirm_warnings: bool = Form(False),
+    review_edits: str = Form('[]'),
     db: Session = Depends(get_db),
 ):
     if not file.filename or not file.filename.lower().endswith('.pdf'):
@@ -73,9 +74,39 @@ async def upload_statement(
     if not movements_data:
         raise HTTPException(422, 'No movements found in PDF')
 
+    duplicates = duplicate_indices(movements_data)
+    if confirm_warnings:
+        try:
+            edits = json.loads(review_edits)
+            if not isinstance(edits, list):
+                raise ValueError()
+            changes = {}
+            for edit in edits:
+                i = edit['index']
+                if type(i) is not int or i not in duplicates or i in changes:
+                    raise ValueError()
+                if edit.get('remove'):
+                    changes[i] = None
+                    continue
+                date = str(edit['date'])
+                datetime.strptime(date, '%d/%m/%Y')
+                description = str(edit['description']).strip()
+                amount = float(edit['amount'])
+                kind = edit['type']
+                import math
+                if not description or not math.isfinite(amount) or amount <= 0 or kind not in ('Ingreso', 'Egreso'):
+                    raise ValueError()
+                changes[i] = dict(movements_data[i], date=date, description=description, amount=amount, type=kind)
+            movements_data = [changes.get(i, m) for i, m in enumerate(movements_data) if changes.get(i, m) is not None]
+            if not movements_data:
+                raise ValueError()
+        except (ValueError, TypeError, KeyError, OverflowError):
+            raise HTTPException(422, 'Cambios de revisi?n inv?lidos')
     warnings = validate_statement(movements_data, pdf_meta)
     if warnings and not confirm_warnings:
-        raise HTTPException(409, detail={'code': 'PDF_REVIEW_REQUIRED', 'warnings': warnings})
+        rows = [dict(index=i, date=movements_data[i]['date'], description=movements_data[i]['description'],
+                     amount=movements_data[i]['amount'], type=movements_data[i]['type']) for i in sorted(duplicates)]
+        raise HTTPException(409, detail={'code': 'PDF_REVIEW_REQUIRED', 'warnings': warnings, 'duplicates': rows})
 
     # Determine year/month:
     # For Falabella credit cards use fecha_corte (most accurate).

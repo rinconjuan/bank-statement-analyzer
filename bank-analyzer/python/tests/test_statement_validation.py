@@ -32,3 +32,10 @@ class CompactHeaderTests(unittest.TestCase):
     def test_accented_labels(self):
         from core.pdf_parser import _is_davivienda_credit_card
         self.assertTrue(_is_davivienda_credit_card('Cupo disponible Pago m\u00ednimo'))
+
+
+class DuplicateIndexTests(unittest.TestCase):
+    def test_marks_all_occurrences(self):
+        from core.statement_validation import duplicate_indices
+        row = dict(date='01/01/2026', description='Compra', amount=10, type='Egreso')
+        self.assertEqual(duplicate_indices([row, dict(row), dict(row, amount=20)]), {0, 1})
