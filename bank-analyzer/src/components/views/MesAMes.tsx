@@ -775,6 +775,7 @@ export function MesAMes({ categories }: MesAMesProps) {
               key={`${selected}-${statementFilter}`}
               movements={filteredMovements}
               categories={categories}
+              statementLabels={Object.fromEntries(allMonths.map(m => [m.id, `${MONTH_NAMES[m.month - 1]} ${m.year} · ${m.bank_name ?? ''}`]))}
               onFiltersChange={handleFiltersChange}
               onRefresh={() => loadData(selected)}
               loading={loadingMovements}

@@ -104,6 +104,16 @@ def update_movement(movement_id: int, update: MovementUpdate, db: Session = Depe
     return movement
 
 
+@router.delete('/{movement_id}')
+def delete_movement(movement_id: int, db: Session = Depends(get_db)):
+    movement = db.get(Movement, movement_id)
+    if movement is None:
+        raise HTTPException(404, 'Movement not found')
+    db.delete(movement)
+    db.commit()
+    return {'ok': True}
+
+
 @router.get('/summary', response_model=MovementsSummary)
 def get_summary(month_id: Optional[int] = Query(None), db: Session = Depends(get_db)):
     q = db.query(Movement)

@@ -190,6 +190,9 @@ export const updateMovement = (id: number, data: { category_id?: number | null; 
     body: JSON.stringify(data),
   })
 
+export const deleteMovement = (id: number) =>
+  request<{ ok: boolean }>(`/api/v1/movements/${id}`, { method: 'DELETE' })
+
 export const fetchCalendarMonths = () =>
   request<string[]>('/api/v1/movements/calendar-months')
 

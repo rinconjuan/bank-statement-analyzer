@@ -1,22 +1,27 @@
 import { useState } from 'react'
-import { Movement, Category, updateMovement, createCategory } from '../../services/api'
+import { Movement, Category, updateMovement, createCategory, deleteMovement } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translateCategoryName } from '../../i18n/categories'
 import { useThemeColors, hexAlpha } from '../../hooks/useThemeColors'
+import { CategoryIconPicker } from '../settings/CategoryIconPicker'
+import { useDialogs } from '../../contexts/DialogContext'
 
 interface MovementRowProps {
   movement: Movement
   categories: Category[]
   onUpdated: () => void
   showCuota?: boolean
+  members?: Movement[]
+  statementLabels?: Record<number, string>
 }
 
 function formatAmount(n: number): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n)
 }
 
-export function MovementRow({ movement, categories, onUpdated, showCuota = false }: MovementRowProps) {
+export function MovementRow({ movement, categories, onUpdated, showCuota = false, members = [movement], statementLabels = {} }: MovementRowProps) {
   const { lang, t } = useLanguage()
+  const { confirm, choose } = useDialogs()
   const [editing, setEditing] = useState(false)
   const [selectedCat, setSelectedCat] = useState<number | null>(movement.category_id)
   const [note, setNote] = useState(movement.note ?? '')
@@ -24,6 +29,7 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
   const [applyMatching, setApplyMatching] = useState(true)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
+  const [newIcon, setNewIcon] = useState('📦')
   const [createdCategory, setCreatedCategory] = useState<Category | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,14 +71,52 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
     setSaving(true)
     setError(null)
     try {
-      const category = await createCategory({ name: newName.trim(), keywords: [], color: '#6366f1', icon: '📦' })
+      const category = await createCategory({ name: newName.trim(), keywords: [], color: '#6366f1', icon: newIcon })
       setCreatedCategory(category)
       setSelectedCat(category.id)
       setCreating(false)
       setNewName('')
+      setNewIcon('📦')
       window.dispatchEvent(new Event('categories-changed'))
     } catch (err) {
       setError(err instanceof Error ? err.message : (lang === 'es' ? 'No se pudo crear la categoría' : 'Could not create category'))
+    } finally { setSaving(false) }
+  }
+
+  const handleDelete = async () => {
+    let target = movement.id
+    let source = statementLabels[movement.month_id] ?? String(movement.month_id)
+    if (members.length > 1) {
+      const selected = await choose({
+        title: lang === 'es' ? 'Seleccionar registro' : 'Select record',
+        message: lang === 'es' ? 'Elige el extracto del que deseas eliminar el registro.' : 'Choose the statement from which to delete the record.',
+        choices: members.map(m => ({
+          value: String(m.id),
+          label: `${statementLabels[m.month_id] ?? m.month_id} · ${formatAmount(m.cuota_mes || 0)}`,
+        })),
+      })
+      if (selected === null) return
+      target = Number(selected)
+      const member = members.find(m => m.id === target)
+      if (!member) return
+      source = statementLabels[member.month_id] ?? String(member.month_id)
+    }
+    const approved = await confirm({
+      title: lang === 'es' ? 'Eliminar movimiento' : 'Delete movement',
+      message: lang === 'es'
+        ? `Se eliminará el registro de ${source}. Los demás registros se conservarán. Esta acción no se puede deshacer.`
+        : `The record from ${source} will be deleted. Other records will remain. This cannot be undone.`,
+      danger: true,
+      confirmLabel: lang === 'es' ? 'Eliminar' : 'Delete',
+    })
+    if (!approved) return
+    setSaving(true)
+    setError(null)
+    try {
+      await deleteMovement(target)
+      onUpdated()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (lang === 'es' ? 'No se pudo eliminar' : 'Could not delete'))
     } finally { setSaving(false) }
   }
 
@@ -87,6 +131,9 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
         <div className="truncate" style={{ color: 'var(--text-primary)' }} title={movement.description}>
           {movement.description}
         </div>
+        {members.length > 1 && <div className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+          {lang === 'es' ? `Una compra · ${members.length} registros en extractos` : `One purchase · ${members.length} statement records`}
+        </div>}
         {movement.note && (
           <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{movement.note}</div>
         )}
@@ -211,6 +258,7 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
             </button>
             </div>
             {creating && <div className="flex flex-wrap gap-2">
+              <CategoryIconPicker value={newIcon} color="#6366f1" onChange={setNewIcon} inline />
               <input value={newName} onChange={e => setNewName(e.target.value)}
                 placeholder={lang === 'es' ? 'Nombre de categoría' : 'Category name'}
                 className="text-xs rounded px-2 py-1"
@@ -249,6 +297,11 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
             <span className="opacity-0 group-hover:opacity-100 text-xs" style={{ color: 'var(--text-muted)' }}>✏️</span>
           </button>
         )}
+        {!editing && <button type="button" onClick={handleDelete} disabled={saving}
+          className="text-xs mt-2" style={{ color: 'var(--accent-red)' }}>
+          {lang === 'es' ? 'Eliminar registro' : 'Delete record'}
+        </button>}
+        {!editing && error && <div role="alert" className="text-xs" style={{ color: 'var(--accent-red)' }}>{error}</div>}
       </td>
     </tr>
   )

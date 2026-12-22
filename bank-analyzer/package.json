@@ -1,6 +1,6 @@
 {
   "name": "bank-analyzer",
-  "version": "1.3.9",
+  "version": "1.3.10",
   "description": "CARDINAL Desktop App",
   "author": "Obalu Software by Muffler",
   "main": "electron-dist/main.js",

@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Movement, Category } from '../../services/api'
 import { MovementRow } from './MovementRow'
+import { calendarPurchases } from './calendarPurchases'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translateCategoryName } from '../../i18n/categories'
 
@@ -11,13 +12,14 @@ interface MovementsTableProps {
   onRefresh: () => void
   loading: boolean
   statementType?: string
+  statementLabels?: Record<number, string>
 }
 
 function formatAmount(n: number): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n)
 }
 
-export function MovementsTable({ movements, categories, onFiltersChange, onRefresh, loading, statementType = 'cuenta_ahorro' }: MovementsTableProps) {
+export function MovementsTable({ movements, categories, onFiltersChange, onRefresh, loading, statementLabels = {}, statementType = 'cuenta_ahorro' }: MovementsTableProps) {
   const { lang, t } = useLanguage()
   const [search, setSearch] = useState('')
   const [catFilters, setCatFilters] = useState<number[]>([])
@@ -32,10 +34,13 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
   }
   const clearCats = () => setCatFilters([])
 
+  const purchases = useMemo(() => calendarPurchases(movements), [movements])
+  const calendarMovements = useMemo(() => purchases.map(p => p.movement), [purchases])
+  const purchaseMembers = useMemo(() => new Map(purchases.map(p => [p.movement.id, p.members])), [purchases])
   const visibleMovements = useMemo(() => {
-    if (catFilters.length === 0) return movements
-    return movements.filter(m => catFilters.includes(m.category_id ?? -1))
-  }, [movements, catFilters])
+    if (catFilters.length === 0) return calendarMovements
+    return calendarMovements.filter(m => catFilters.includes(m.category_id ?? -1))
+  }, [calendarMovements, catFilters])
 
   const sortedMovements = useMemo(() => {
     if (!amountSort) return visibleMovements
@@ -46,7 +51,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
   /** Keep category totals available while filtering the table. */
   const categoryTotals = useMemo(() => {
     const map = new Map<number, { id: number; name: string; icon: string; color: string; income: number; expense: number; count: number }>()
-    for (const m of movements) {
+    for (const m of calendarMovements) {
       const id = m.category_id ?? -1
       const key = m.category ? translateCategoryName(m.category.name, lang) : t('movements.uncategorized')
       const existing = map.get(id)
@@ -67,7 +72,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
       }
     }
     return Array.from(map.values()).sort((a, b) => (b.income + b.expense) - (a.income + a.expense))
-  }, [movements, lang, t])
+  }, [calendarMovements, lang, t])
 
   const grandIncome = useMemo(() => visibleMovements.filter(m => m.type === 'Ingreso').reduce((s, m) => s + m.amount, 0), [visibleMovements])
   const grandExpense = useMemo(() => visibleMovements.filter(m => m.type === 'Egreso').reduce((s, m) => s + m.amount, 0), [visibleMovements])
@@ -215,7 +220,8 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
                 </thead>
                 <tbody>
                   {sortedMovements.map((m) => (
-                    <MovementRow key={m.id} movement={m} categories={categories} onUpdated={onRefresh} showCuota={isCreditCard} />
+                    <MovementRow key={m.id} movement={m} categories={categories} onUpdated={onRefresh} showCuota={isCreditCard}
+                      members={purchaseMembers.get(m.id)} statementLabels={statementLabels} />
                   ))}
                 </tbody>
               </table>
@@ -223,8 +229,8 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
           )}
         </div>
         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          {visibleMovements.length !== movements.length
-            ? t('movements.countOf', { n: String(visibleMovements.length), total: String(movements.length) })
+          {visibleMovements.length !== calendarMovements.length
+            ? t('movements.countOf', { n: String(visibleMovements.length), total: String(calendarMovements.length) })
             : t('movements.count', { n: String(visibleMovements.length) })}
         </div>
       </div>
@@ -307,7 +313,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
             </div>
           </div>
           <div className="mt-1 text-xs text-right" style={{ color: 'var(--text-muted)' }}>
-            {movements.length} movimientos
+            {calendarMovements.length} {lang === 'es' ? 'movimientos' : 'movements'}
           </div>
         </div>
       )}

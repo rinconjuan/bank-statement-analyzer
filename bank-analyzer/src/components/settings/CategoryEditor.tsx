@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CategoryIconPicker } from './CategoryIconPicker'
 import { Category, reclassifyCategory, ReclassificationResult } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useDialogs } from '../../contexts/DialogContext'
@@ -11,7 +12,6 @@ interface CategoryEditorProps {
 }
 
 const PRESET_COLORS = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444', '#f97316', '#06b6d4', '#ec4899', '#94a3b8']
-const PRESET_ICONS = ['💼', '↔️', '🛍️', '⚡', '🏦', '🍽️', '🚗', '📦', '🏠', '💊', '🎓', '✈️', '🎭', '💻', '🛒']
 
 function KeywordChip({ value, onRemove }: { value: string; onRemove: () => void }) {
   return (
@@ -151,11 +151,7 @@ function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category
           <div className="flex gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('catEditor.labelIcon')}</label>
-              <div className="flex flex-wrap gap-1 w-40">
-                {PRESET_ICONS.map((ic) => (
-                  <button key={ic} onClick={() => setIcon(ic)} className="w-7 h-7 rounded text-sm" style={{ background: icon === ic ? `${color}30` : 'var(--bg-secondary)', border: icon === ic ? `1px solid ${color}` : '1px solid var(--border)' }}>{ic}</button>
-                ))}
-              </div>
+              <CategoryIconPicker value={icon} color={color} onChange={setIcon} />
             </div>
             <div className="flex-1 flex flex-col gap-3">
               <div>
@@ -242,6 +238,7 @@ export function CategoryEditor({ categories, onCreate, onUpdate, onDelete }: Cat
       await onCreate({ name: newName.trim(), keywords: newKeywords, color: newColor, icon: newIcon })
       setShowNew(false)
       setNewName('')
+      setNewIcon('📦')
       setNewKeywords([])
       setNewKeyword('')
     } finally {
@@ -274,11 +271,7 @@ export function CategoryEditor({ categories, onCreate, onUpdate, onDelete }: Cat
           <div className="flex gap-3 mb-3">
             <div>
               <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Ícono</label>
-              <div className="flex flex-wrap gap-1 w-36">
-                {PRESET_ICONS.map((ic) => (
-                  <button key={ic} onClick={() => setNewIcon(ic)} className="w-7 h-7 rounded text-sm" style={{ background: newIcon === ic ? `${newColor}30` : 'var(--bg-tertiary)', border: newIcon === ic ? `1px solid ${newColor}` : '1px solid var(--border)' }}>{ic}</button>
-                ))}
-              </div>
+              <CategoryIconPicker value={newIcon} color={newColor} onChange={setNewIcon} />
             </div>
             <div className="flex-1">
               <div className="mb-2">
