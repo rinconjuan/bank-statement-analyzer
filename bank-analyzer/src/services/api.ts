@@ -5,6 +5,7 @@ declare global {
       openFileDialog: () => Promise<string | null>
       saveFileDialog: (options: { defaultPath?: string; filters?: Array<{ name: string; extensions: string[] }> }) => Promise<string | null>
       getApiPort: () => Promise<number>
+      getAppVersion: () => Promise<string>
       installUpdate: () => Promise<void>
       onUpdaterStatus: (cb: (status: { state: string; version?: string; note?: string }) => void) => (() => void)
     }

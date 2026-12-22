@@ -218,3 +218,9 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Locally prepared release artifacts
+bank-analyzer/release-files/
+
+# Local release commands
+/release-local.ps1

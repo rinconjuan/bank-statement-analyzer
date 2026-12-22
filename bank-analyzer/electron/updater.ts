@@ -1,66 +1,87 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+﻿import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { autoUpdater } from 'electron-updater'
 
 export type UpdaterState = 'idle' | 'checking' | 'available' | 'not-available' | 'downloaded' | 'error'
-
 export interface UpdaterStatus {
   state: UpdaterState
   version?: string
   note?: string
 }
 
-function sendStatus(window: BrowserWindow, status: UpdaterStatus): void {
-  if (!window.isDestroyed()) {
-    window.webContents.send('updater:status', status)
+let currentWindow: BrowserWindow | null = null
+let status: UpdaterStatus = { state: 'idle' }
+let configured = false
+
+function publish(next: UpdaterStatus): void {
+  status = next
+  if (currentWindow && !currentWindow.isDestroyed() && !currentWindow.webContents.isDestroyed()) {
+    currentWindow.webContents.send('updater:status', next)
   }
 }
 
-export function setupAutoUpdater(window: BrowserWindow): void {
-  // Avoid updater behavior in development mode.
-  if (!app.isPackaged) {
-    sendStatus(window, { state: 'idle', note: 'Updater disabled in development mode' })
+export function setupAutoUpdater(window: BrowserWindow, stopBackend: () => void): void {
+  currentWindow = window
+  if (configured) {
+    publish(status)
+    return
+  }
+  configured = true
+  ipcMain.handle('updater:status', () => status)
+
+  if (!app.isPackaged || process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_FILE) {
+    publish({ state: 'idle' })
     return
   }
 
   autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true
-
+  // Installation happens only after the user chooses to restart.
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.allowPrerelease = false
   autoUpdater.on('checking-for-update', () => {
-    sendStatus(window, { state: 'checking' })
+    if (status.state !== 'downloaded') publish({ state: 'checking' })
   })
-
-  autoUpdater.on('update-available', (info) => {
-    sendStatus(window, { state: 'available', version: info.version })
+  autoUpdater.on('update-available', info => {
+    if (status.state !== 'downloaded') publish({ state: 'available', version: info.version })
   })
-
   autoUpdater.on('update-not-available', () => {
-    sendStatus(window, { state: 'not-available' })
+    if (status.state !== 'downloaded') publish({ state: 'not-available' })
+  })
+  autoUpdater.on('update-downloaded', info => publish({ state: 'downloaded', version: info.version }))
+  autoUpdater.on('error', err => {
+    console.error('[Updater]', err)
+    if (status.state !== 'downloaded') publish({ state: 'error', note: err.message })
   })
 
-  autoUpdater.on('update-downloaded', (info) => {
-    sendStatus(window, { state: 'downloaded', version: info.version })
-  })
-
-  autoUpdater.on('error', (err) => {
-    sendStatus(window, { state: 'error', note: err?.message || 'Unknown update error' })
-  })
-
-  ipcMain.removeHandler('updater:install')
-  ipcMain.handle('updater:install', () => {
-    autoUpdater.quitAndInstall()
-  })
-
-  // Run a first check shortly after startup and then periodically.
-  setTimeout(() => {
-    autoUpdater.checkForUpdates().catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      sendStatus(window, { state: 'error', note: message })
+  ipcMain.handle('updater:install', async () => {
+    if (status.state !== 'downloaded' || !currentWindow || currentWindow.isDestroyed()) return
+    const result = await dialog.showMessageBox(currentWindow, {
+      type: 'question',
+      buttons: ['Reiniciar y actualizar / Restart and update', 'Cancelar / Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      message: '¿Instalar la actualización ahora? / Install the update now?',
+      detail: 'Finaliza cualquier importación antes de continuar. / Finish any import before continuing.',
     })
-  }, 8000)
+    if (result.response === 0) {
+      stopBackend()
+      autoUpdater.quitAndInstall(false, true)
+    }
+  })
 
-  setInterval(() => {
-    autoUpdater.checkForUpdates().catch(() => {
-      // Keep interval resilient; errors are already surfaced via event handlers.
-    })
-  }, 6 * 60 * 60 * 1000)
+  let checking = false
+  const check = async () => {
+    if (checking || status.state === 'downloaded') return
+    checking = true
+    try {
+      await autoUpdater.checkForUpdates()
+    } catch (err) {
+      console.error('[Updater] Check failed', err)
+    } finally {
+      checking = false
+    }
+  }
+  const initial = setTimeout(() => { void check() }, 8000)
+  const periodic = setInterval(() => { void check() }, 6 * 60 * 60 * 1000)
+  initial.unref()
+  periodic.unref()
 }

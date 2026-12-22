@@ -1,9 +1,7 @@
-import os
+﻿import os
 import sys
 import socket
-import tempfile
-import json
-from contextlib import asynccontextmanager
+import threading
 
 import uvicorn
 from fastapi import FastAPI
@@ -13,34 +11,16 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from models.database import init_db
 from api.routes import statements, movements, categories, export, summary
-
-# These are set in __main__ before uvicorn starts, and read inside the
-# lifespan handler which runs after the socket is bound and listening.
-_port: int = 0
-_port_file: str = ''
-
-
-def find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        return s.getsockname()[1]
+from contextlib import asynccontextmanager
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    # Write the port file here — server socket is already bound and
-    # accepting connections, so Electron won't race ahead of us.
-    if _port and _port_file:
-        with open(_port_file, 'w') as f:
-            json.dump({'port': _port}, f)
-        print(f'Backend ready on port {_port}', flush=True)
     yield
 
 
 app = FastAPI(title='Bank Analyzer API', version='1.0.0', lifespan=lifespan)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=['*'],
@@ -48,7 +28,6 @@ app.add_middleware(
     allow_methods=['*'],
     allow_headers=['*'],
 )
-
 app.include_router(statements.router, prefix='/api/v1/statements', tags=['statements'])
 app.include_router(movements.router, prefix='/api/v1/movements', tags=['movements'])
 app.include_router(categories.router, prefix='/api/v1/categories', tags=['categories'])
@@ -61,10 +40,26 @@ def health():
     return {'status': 'ok'}
 
 
+def watch_parent(server):
+    # Electron owns the write end of stdin. EOF also occurs if Electron crashes.
+    try:
+        sys.stdin.buffer.read()
+    finally:
+        server.should_exit = True
+
+
+def run():
+    # Keep the socket bound until uvicorn takes ownership of it.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(('127.0.0.1', 0))
+        sock.listen(socket.SOMAXCONN)
+        port = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=port, log_level='error'))
+        if os.environ.get('BANK_ANALYZER_PARENT_WATCH') == '1':
+            threading.Thread(target=watch_parent, args=(server,), daemon=True).start()
+        print(f'BANK_ANALYZER_PORT:{port}', flush=True)
+        server.run(sockets=[sock])
+
+
 if __name__ == '__main__':
-    _port = find_free_port()
-    _port_file = os.environ.get('PORT_FILE', os.path.join(tempfile.gettempdir(), 'bank_analyzer_port.json'))
-
-    print(f'Starting on port {_port}', flush=True)
-
-    uvicorn.run(app, host='127.0.0.1', port=_port, log_level='error')
+    run()

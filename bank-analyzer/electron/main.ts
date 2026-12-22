@@ -1,6 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import * as path from 'path'
-import * as http from 'http'
 import { PythonBridge } from './python-bridge'
 import { registerIpcHandlers } from './ipc-handlers'
 import { setupAutoUpdater } from './updater'
@@ -10,38 +9,13 @@ let pythonBridge: PythonBridge | null = null
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
 
-/** Poll /health until the backend responds 200 or we time out. */
-function waitForHealth(port: number, maxWait = 15000): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const start = Date.now()
-    const check = () => {
-      if (Date.now() - start > maxWait) {
-        reject(new Error(`Backend health check timed out after ${maxWait}ms`))
-        return
-      }
-      const req = http.get(`http://127.0.0.1:${port}/health`, (res) => {
-        if (res.statusCode === 200) {
-          res.resume()
-          resolve()
-        } else {
-          res.resume()
-          setTimeout(check, 300)
-        }
-      })
-      req.on('error', () => setTimeout(check, 300))
-      req.end()
-    }
-    check()
-  })
-}
-
 async function createWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1000,
     minHeight: 600,
-    show: false,
+    show: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     backgroundColor: '#0d0f14',
     webPreferences: {
@@ -59,9 +33,9 @@ async function createWindow(): Promise<void> {
     // Pass userData so the DB is stored in a persistent location that survives
     // app updates and reinstalls (e.g. %APPDATA%/Bank Analyzer/ on Windows).
     port = await pythonBridge.start(app.getPath('userData'))
-    await waitForHealth(port)
     console.log(`Python backend ready on port ${port}`)
   } catch (err) {
+    pythonBridge?.stop()
     console.error('Failed to start Python backend:', err)
     // Show a user-friendly dialog instead of an uncaught-exception crash.
     // Note: the Electron main process has no access to the React i18n context,
@@ -83,6 +57,11 @@ async function createWindow(): Promise<void> {
 
   // Also inject into renderer on every navigation as a fallback.
   mainWindow.webContents.on('did-finish-load', () => {
+    if (mainWindow && !mainWindow.isVisible()) {
+      mainWindow.show()
+      mainWindow.focus()
+    }
+
     mainWindow?.webContents.executeJavaScript(
       `window.API_PORT = ${port};`
     )
@@ -99,18 +78,38 @@ async function createWindow(): Promise<void> {
     await mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
   }
 
-  setupAutoUpdater(mainWindow)
+  setupAutoUpdater(mainWindow, () => pythonBridge?.stop())
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show()
+    mainWindow?.focus()
   })
 
   mainWindow.on('closed', () => {
     mainWindow = null
+    pythonBridge?.stop()
+    pythonBridge = null
   })
 }
 
-app.whenReady().then(createWindow)
+ipcMain.handle('get:appVersion', () => app.getVersion())
+
+const hasLock = app.requestSingleInstanceLock()
+if (!hasLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
+  app.whenReady().then(createWindow).catch(err => {
+    console.error('Window startup failed', err)
+    pythonBridge?.stop()
+    app.quit()
+  })
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -119,7 +118,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
+  if (hasLock && BrowserWindow.getAllWindows().length === 0) {
     createWindow()
   }
 })

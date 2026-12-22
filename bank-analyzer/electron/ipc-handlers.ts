@@ -1,6 +1,9 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 
 export function registerIpcHandlers(window: BrowserWindow): void {
+  for (const channel of ['dialog:openFile', 'dialog:saveFile', 'get:apiPort']) {
+    ipcMain.removeHandler(channel)
+  }
   ipcMain.handle('dialog:openFile', async () => {
     const result = await dialog.showOpenDialog(window, {
       properties: ['openFile'],

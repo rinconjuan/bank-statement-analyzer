@@ -108,6 +108,17 @@ class TestPDFParser(unittest.TestCase):
         mock_parse_credit.assert_called_once()
         mock_parse_savings.assert_not_called()
 
+    def test_detect_bank_prefers_davivienda_when_bancolombia_appears_in_merchant_names(self):
+        text = '''
+        H.01 CUENTA DE AHORROS
+        INFORME DEL MES:JUNIO/2026
+        BancoDavivienda S.A.
+        CompraBANCOLOMBIA Compras y Pagos PSE
+        PagoTarj.CreditoN4471 AppDavivienda
+        '''
+
+        self.assertEqual(pdf_parser.detect_bank(text), 'davivienda')
+
 
 if __name__ == '__main__':
     unittest.main()

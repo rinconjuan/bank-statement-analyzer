@@ -16,12 +16,18 @@ export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
   const MONTH_NAMES = lang === 'en' ? MONTH_NAMES_EN : MONTH_NAMES_ES
   const [updaterState, setUpdaterState] = useState<string>('idle')
   const [updaterVersion, setUpdaterVersion] = useState<string | undefined>(undefined)
+  const [appVersion, setAppVersion] = useState<string>('dev')
 
   useEffect(() => {
     const unsubscribe = window.electronAPI?.onUpdaterStatus((status) => {
       setUpdaterState(status.state)
       setUpdaterVersion(status.version)
     })
+
+    window.electronAPI?.getAppVersion().then((version) => {
+      if (version) setAppVersion(version)
+    }).catch(() => setAppVersion('dev'))
+
     return () => {
       if (unsubscribe) unsubscribe()
     }
@@ -61,6 +67,13 @@ export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        <span
+          className="text-[10px] px-2 py-1 rounded-md font-medium"
+          style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
+        >
+          v{appVersion}
+        </span>
+
         {updaterState === 'downloaded' && (
           <button
             onClick={() => window.electronAPI?.installUpdate()}

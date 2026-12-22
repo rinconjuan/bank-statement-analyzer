@@ -32,12 +32,30 @@ _DAVIVIENDA_CC_MONTHS: dict[str, str] = {
 
 
 def detect_bank(text: str) -> str:
-    """Detect bank from PDF text using keywords"""
+    """Detect bank from PDF text using explicit bank signatures.
+
+    Some statements contain merchant names such as "CompraBANCOLOMBIA" inside a
+    Davivienda PDF footer/header. Those merchant mentions must not override the
+    actual bank identity printed on the statement itself. We therefore prefer
+    explicit Davivienda signatures before generic Bancolombia text matches.
+    """
     text_lower = text.lower()
+
+    davivienda_signals = (
+        'banco davivienda',
+        'davivienda s.a',
+        'app davivienda',
+        'informe del mes',
+        'cuenta de ahorros',
+        'cupo disponible',
+        'pago mínimo',
+        'pago minimo',
+    )
+    if any(sig in text_lower for sig in davivienda_signals):
+        return 'davivienda'
+
     if 'bancolombia' in text_lower:
         return 'bancolombia'
-    if 'davivienda' in text_lower:
-        return 'davivienda'
     if 'bbva' in text_lower:
         return 'bbva'
     if 'nequi' in text_lower:
@@ -53,6 +71,18 @@ def _is_davivienda_credit_card(text: str) -> bool:
     return (
         ('cupo disponible' in text_lower or 'cupo total' in text_lower)
         and ('pago mínimo' in text_lower or 'pago minimo' in text_lower)
+    )
+
+
+def _is_davivienda_savings_statement(text: str) -> bool:
+    """Return True when the content clearly identifies a Davivienda savings/checking extract."""
+    text_lower = text.lower()
+    return (
+        'davivienda' in text_lower and (
+            'cuenta de ahorros' in text_lower
+            or 'extracto cuenta de ahorros' in text_lower
+            or 'informe del mes' in text_lower and 'saldo anterior' in text_lower
+        )
     )
 
 
@@ -209,12 +239,19 @@ def parse_pdf(
             movements = _parse_bancolombia_credit(full_text)
             metadata = _extract_bancolombia_credit_metadata(full_text)
         elif bank_name == 'davivienda':
-            # Credit-card statements are identified by their content even when the
-            # upload flow selected the savings-account option by mistake. Some PDFs
-            # of the same bank can use different header wording by month, so the
-            # content-based detection should win when it clearly indicates a card
-            # extract (e.g. "Cupo disponible / Pago mínimo").
-            if statement_type == 'tarjeta_credito' or _is_davivienda_credit_card(full_text):
+            # Prefer the document structure over the form selection when it is
+            # explicit. A PDF that clearly says "CUENTA DE AHORROS" should not be
+            # treated as a card statement just because the user selected the card
+            # option, and vice versa.
+            is_credit = _is_davivienda_credit_card(full_text)
+            is_savings = _is_davivienda_savings_statement(full_text)
+            if is_credit:
+                movements = _parse_davivienda_credit(file_path, full_text, password=password)
+                metadata = _extract_davivienda_credit_metadata(full_text)
+            elif is_savings:
+                movements, davivienda_meta = _parse_davivienda(file_path, full_text, password=password)
+                metadata.update(davivienda_meta)
+            elif statement_type == 'tarjeta_credito':
                 movements = _parse_davivienda_credit(file_path, full_text, password=password)
                 metadata = _extract_davivienda_credit_metadata(full_text)
             else:
