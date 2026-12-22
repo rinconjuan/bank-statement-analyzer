@@ -29,3 +29,11 @@ publish:
   owner: rinconjuan
   repo: bank-statement-analyzer
   releaseType: release
+
+files:
+  - "**/*"
+  - "!release-files/**"
+  - "!python/**"
+  - "!**/*.db"
+  - "!**/*.db-*"
+  - "!**/*.pdf"
