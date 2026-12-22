@@ -1,5 +1,6 @@
 import pdfplumber
 import re
+import unicodedata
 from datetime import datetime
 from typing import Optional
 
@@ -31,6 +32,11 @@ _DAVIVIENDA_CC_MONTHS: dict[str, str] = {
 }
 
 
+def _compact_labels(text: str) -> str:
+    normalized = unicodedata.normalize('NFKD', text.casefold())
+    return re.sub(r'[^a-z0-9]', '', normalized.encode('ascii', 'ignore').decode())
+
+
 def detect_bank(text: str) -> str:
     """Detect bank from PDF text using explicit bank signatures.
 
@@ -40,9 +46,9 @@ def detect_bank(text: str) -> str:
     explicit Davivienda signatures before generic Bancolombia text matches.
     """
     # Compact PDF headers often omit spaces between words.
-    header = re.sub(r'\s+', '', text[:2500].lower())
+    header = _compact_labels(text[:2500])
     signatures = (
-        ('davivienda', ('bancodavivienda', 'daviviendas.a', 'appdavivienda')),
+        ('davivienda', ('bancodavivienda', 'daviviendasa', 'appdavivienda')),
         ('bancolombia', ('bancolombia',)),
         ('bbva', ('bbva',)),
         ('nequi', ('nequi',)),
@@ -52,27 +58,27 @@ def detect_bank(text: str) -> str:
     for bank, signals in signatures:
         if any(signal in header for signal in signals):
             return bank
+    # Some card PDFs print the bank name alone and join header words.
+    if 'davivienda' in header and (
+        ('cupodisponible' in header or 'cupototal' in header)
+        and 'pagominimo' in header
+    ):
+        return 'davivienda'
     return 'generic'
 
 
 def _is_davivienda_credit_card(text: str) -> bool:
     """Return True when a Davivienda statement is a credit-card extract (not savings/checking)."""
-    text_lower = text.lower()
-    return (
-        ('cupo disponible' in text_lower or 'cupo total' in text_lower)
-        and ('pago mÃ­nimo' in text_lower or 'pago minimo' in text_lower)
-    )
+    labels = _compact_labels(text)
+    return ('cupodisponible' in labels or 'cupototal' in labels) and 'pagominimo' in labels
 
 
 def _is_davivienda_savings_statement(text: str) -> bool:
     """Return True when the content clearly identifies a Davivienda savings/checking extract."""
-    text_lower = text.lower()
-    return (
-        'davivienda' in text_lower and (
-            'cuenta de ahorros' in text_lower
-            or 'extracto cuenta de ahorros' in text_lower
-            or 'informe del mes' in text_lower and 'saldo anterior' in text_lower
-        )
+    labels = _compact_labels(text)
+    return 'davivienda' in labels and (
+        'cuentadeahorros' in labels or
+        ('informedelmes' in labels and 'saldoanterior' in labels)
     )
 
 

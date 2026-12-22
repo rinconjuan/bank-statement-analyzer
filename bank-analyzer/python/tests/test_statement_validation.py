@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from core.pdf_parser import detect_bank, parse_amount
 from core.statement_validation import validate_statement
 
@@ -20,3 +20,15 @@ class ParsingRegressionTests(unittest.TestCase):
     def test_invalid_date(self):
         self.assertTrue(validate_statement([{'date': '31/02/2025', 'description': 'X',
                                              'amount': 1, 'type': 'Egreso'}], {}))
+
+
+class CompactHeaderTests(unittest.TestCase):
+    def test_davivienda_card_compact_labels(self):
+        from core.pdf_parser import _is_davivienda_credit_card
+        header = 'Davivienda\nCupoDisponible PagoMinimo CupoTotal'
+        self.assertEqual(detect_bank(header), 'davivienda')
+        self.assertTrue(_is_davivienda_credit_card(header))
+
+    def test_accented_labels(self):
+        from core.pdf_parser import _is_davivienda_credit_card
+        self.assertTrue(_is_davivienda_credit_card('Cupo disponible Pago m\u00ednimo'))
