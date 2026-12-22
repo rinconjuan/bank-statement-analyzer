@@ -30,7 +30,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   try {
     res = await fetch(url, options)
   } catch {
-    throw new Error('El servicio no está disponible, recarga la app')
+    throw new Error('El servicio no estÃ¡ disponible, recarga la app')
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
@@ -130,23 +130,28 @@ export const fetchMonths = () => request<MonthWithStats[]>('/api/v1/statements/m
 export const deleteMonth = (id: number) => request<{ ok: boolean }>(`/api/v1/statements/months/${id}`, { method: 'DELETE' })
 
 // Upload
-export async function uploadStatement(file: File, statementType: string = 'cuenta_ahorro', password: string = ''): Promise<UploadResponse> {
+export async function uploadStatement(file: File, statementType: string = 'cuenta_ahorro', password: string = '', confirmWarnings = false): Promise<UploadResponse> {
   const form = new FormData()
   form.append('file', file)
   form.append('statement_type', statementType)
   form.append('password', password)
+  form.append('confirm_warnings', String(confirmWarnings))
+  form.append('confirm_warnings', String(confirmWarnings))
   const url = `${getBaseUrl()}/api/v1/statements/upload`
   let res: Response
   try {
     res = await fetch(url, { method: 'POST', body: form })
   } catch {
-    throw new Error('El servicio no está disponible, recarga la app')
+    throw new Error('El servicio no estÃ¡ disponible, recarga la app')
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
-    const detail = (err as { detail: string }).detail
+    const detail = (err as { detail: string | { code: string; warnings: string[] } }).detail
+    if (typeof detail === 'object' && detail?.code === 'PDF_REVIEW_REQUIRED') {
+      throw new Error('PDF_REVIEW_REQUIRED:' + detail.warnings.join('\n'))
+    }
     if (detail === 'PDF_PASSWORD_REQUIRED') throw new Error('PDF_PASSWORD_REQUIRED')
-    throw new Error(friendlyError(res.status, detail))
+    throw new Error(friendlyError(res.status, typeof detail === 'string' ? detail : ''))
   }
   return res.json() as Promise<UploadResponse>
 }
@@ -356,7 +361,7 @@ export interface MonthlySummary {
   ahorro_real: number | null
   savings_bank_name: string | null
   credit_bank_name: string | null
-  // CC↔Savings cross-check
+  // CCâ†”Savings cross-check
   cc_payment_from_savings: number
   cc_payment_cross_confirmed: boolean
   cc_payment_cross_diff: number

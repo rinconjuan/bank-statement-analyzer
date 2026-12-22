@@ -28,7 +28,15 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
     setUploading(true)
     setError(null)
     try {
-      const result = await uploadStatement(file, statementType, pwd)
+      let result: UploadResponse
+      try {
+        result = await uploadStatement(file, statementType, pwd)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : ''
+        if (!message.startsWith('PDF_REVIEW_REQUIRED:')) throw err
+        if (!window.confirm(message.slice('PDF_REVIEW_REQUIRED:'.length) + '\n?Deseas guardar de todos modos?')) return
+        result = await uploadStatement(file, statementType, pwd, true)
+      }
       setPreview(result)
       setPasswordMode(false)
       setPendingFile(null)

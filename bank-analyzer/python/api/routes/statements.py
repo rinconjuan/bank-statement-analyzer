@@ -10,6 +10,8 @@ from models.schemas import (
     UploadResponse, MonthWithStats, Movement as MovementSchema, CreditSummary, CreditSummaryMonth,
 )
 from core.pdf_parser import parse_pdf, PDFPasswordRequiredError
+from core.statement_validation import validate_statement
+from core.statement_validation import validate_statement
 from core.categorizer import auto_categorize_movements
 from core.constants import FIXED_CHARGE_KEYWORDS, INTERNAL_MOVEMENT_KEYWORDS
 
@@ -41,6 +43,7 @@ async def upload_statement(
     file: UploadFile = File(...),
     statement_type: str = Form('cuenta_ahorro'),
     password: str = Form(''),
+    confirm_warnings: bool = Form(False),
     db: Session = Depends(get_db),
 ):
     if not file.filename or not file.filename.lower().endswith('.pdf'):
@@ -70,6 +73,10 @@ async def upload_statement(
     if not movements_data:
         raise HTTPException(422, 'No movements found in PDF')
 
+    warnings = validate_statement(movements_data, pdf_meta)
+    if warnings and not confirm_warnings:
+        raise HTTPException(409, detail={'code': 'PDF_REVIEW_REQUIRED', 'warnings': warnings})
+
     # Determine year/month:
     # For Falabella credit cards use fecha_corte (most accurate).
     # Fall back to the first movement date otherwise.
@@ -81,7 +88,9 @@ async def upload_statement(
         else:
             fecha_corte = None
 
-    if not fecha_corte:
+    if not fecha_corte and pdf_meta.get('period_year') and pdf_meta.get('period_month'):
+        year, month_num = pdf_meta['period_year'], pdf_meta['period_month']
+    elif not fecha_corte:
         first_date = next((m['date'] for m in movements_data if m.get('date')), None)
         if first_date is None:
             raise HTTPException(422, 'Could not determine statement date from PDF')
@@ -89,8 +98,7 @@ async def upload_statement(
         if len(parts) == 3:
             day, month_num, year = int(parts[0]), int(parts[1]), int(parts[2])
         elif len(parts) == 2:
-            now = datetime.now()
-            day, month_num, year = int(parts[0]), int(parts[1]), now.year
+            raise HTTPException(422, 'No se pudo determinar el a?o del extracto')
         else:
             now = datetime.now()
             month_num, year = now.month, now.year
@@ -229,23 +237,23 @@ def get_credit_summary(month_id: int, db: Session = Depends(get_db)):
 
     Implements the following rules extracted from real Falabella statements:
 
-    Rule 1 – aplica_este_extracto:
-        cuota_mes > 0  →  applies to this statement
-        COBRO SEGURO VIDA DEUDOR / COBRO CUOTA MANEJO → always apply (no cuota_mes in table)
-        Everything else with cuota_mes == 0 → deferred from a previous period
+    Rule 1 â€“ aplica_este_extracto:
+        cuota_mes > 0  â†’  applies to this statement
+        COBRO SEGURO VIDA DEUDOR / COBRO CUOTA MANEJO â†’ always apply (no cuota_mes in table)
+        Everything else with cuota_mes == 0 â†’ deferred from a previous period
 
-    Rule 2 – Consumos por mes:
+    Rule 2 â€“ Consumos por mes:
         Group by the movement's calendar month.
         total_consumos = SUM(amount) excluding payments
         total_cuota    = SUM(cuota_mes)
         aplica_extracto = total_cuota > 0 OR any fixed charge in that month
 
-    Rule 3 – Totals:
+    Rule 3 â€“ Totals:
         total_consumos_nuevos = SUM(cuota_mes where cuota_mes > 0)
                                + SUM(amount for fixed-charge lines)
         total_diferidos       = SUM(amount where cuota_mes == 0 AND NOT payment AND NOT fixed_charge)
 
-    Rule 4 – Multiple payments:
+    Rule 4 â€“ Multiple payments:
         All es_pago_tarjeta movements are collected; pago_realizado holds the
         aggregate (total amount + first/last date); pagos_realizados lists each.
     """
@@ -255,7 +263,7 @@ def get_credit_summary(month_id: int, db: Session = Depends(get_db)):
 
     movements = db.query(Movement).filter(Movement.month_id == month_id).all()
 
-    # ── Collect all payment movements (Rule 4) ────────────────────────────
+    # â”€â”€ Collect all payment movements (Rule 4) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     pagos = []
     for mv in movements:
         if mv.es_pago_tarjeta:
@@ -276,7 +284,7 @@ def get_credit_summary(month_id: int, db: Session = Depends(get_db)):
                 'count': len(pagos),
             }
 
-    # ── Monthly grouping (Rules 1, 2, 3) ─────────────────────────────────
+    # â”€â”€ Monthly grouping (Rules 1, 2, 3) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     monthly: dict = defaultdict(lambda: {
         'total_consumos': 0.0,
         'total_cuota': 0.0,
@@ -304,7 +312,7 @@ def get_credit_summary(month_id: int, db: Session = Depends(get_db)):
 
         if is_fixed:
             monthly[ym]['has_fixed_charge'] = True
-            total_consumos_nuevos += mv.amount    # fixed charge → full amount applies
+            total_consumos_nuevos += mv.amount    # fixed charge â†’ full amount applies
         elif cuota > 0:
             total_consumos_nuevos += cuota         # normal instalment/purchase
         elif is_prior_calendar_month:
