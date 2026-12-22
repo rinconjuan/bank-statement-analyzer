@@ -24,7 +24,6 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
 
   const colors = useThemeColors()
   const isIncome = movement.type === 'Ingreso'
-  const rowBg = isIncome ? hexAlpha(colors.accentGreen, 0.04) : 'transparent'
 
   // Determinar el estado visual del movimiento para tarjeta de crédito
   const isPendingDeferred = showCuota &&
@@ -53,7 +52,7 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
   const cat = movement.category
 
   return (
-    <tr style={{ background: rowBg, borderBottom: '1px solid var(--border)', opacity: isPendingDeferred ? 0.55 : 1 }}>
+    <tr className="cardinal-movement-row" data-income={isIncome} style={{ borderBottom: '1px solid var(--border)', opacity: isPendingDeferred ? 0.55 : 1 }}>
       <td className="px-4 py-2.5 text-xs font-mono" style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
         {movement.date}
       </td>

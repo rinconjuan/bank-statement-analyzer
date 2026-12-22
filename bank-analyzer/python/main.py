@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import socket
 import threading
@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title='Bank Analyzer API', version='1.0.0', lifespan=lifespan)
+app = FastAPI(title='CARDINAL API', version='1.0.0', lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=['*'],

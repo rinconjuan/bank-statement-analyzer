@@ -1,13 +1,15 @@
 appId: com.bankanalyzer.app
-productName: Bank Analyzer
+productName: CARDINAL
 directories:
   output: dist-electron
 mac:
+  icon: assets/cardinal.png
   category: public.app-category.finance
   target:
     - target: dmg
       arch: [x64, arm64]
 win:
+  icon: assets/cardinal.ico
   target:
     - target: nsis
     - target: portable
@@ -17,12 +19,12 @@ nsis:
   perMachine: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: "Bank Analyzer"
+  shortcutName: "CARDINAL"
   deleteAppDataOnUninstall: false
 extraResources:
   - from: python-dist/
     to: python/
-    filter: ["**/*"]
+    filter: ["bank-analyzer-backend.exe"]
 
 publish:
   provider: github
@@ -34,6 +36,7 @@ files:
   - "**/*"
   - "!release-files/**"
   - "!python/**"
+  - "!python-dist/**"
   - "!**/*.db"
   - "!**/*.db-*"
   - "!**/*.pdf"

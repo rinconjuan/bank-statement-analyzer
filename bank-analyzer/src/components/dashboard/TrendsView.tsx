@@ -133,7 +133,7 @@ function SavingsLine({ points }: { points: SavingsTrendPoint[] }) {
 }
 
 // ── Category trend row ────────────────────────────────────────────────────
-function CategoryTrendRow({ cat, t, lang }: { cat: CategoryTrend; t: (k: string) => string; lang: 'es' | 'en' }) {
+function CategoryTrendRow({ cat, t, lang }: { cat: CategoryTrend; t: (k: string, params?: Record<string, string | number>) => string; lang: 'es' | 'en' }) {
   const sparkPoints = cat.points.map((p) => p.total)
   return (
     <div
@@ -169,7 +169,7 @@ function CategoryTrendRow({ cat, t, lang }: { cat: CategoryTrend; t: (k: string)
 }
 
 // ── Recurring charge row ──────────────────────────────────────────────────
-function RecurringRow({ charge, t }: { charge: RecurringCharge; t: (k: string) => string }) {
+function RecurringRow({ charge, t }: { charge: RecurringCharge; t: (k: string, params?: Record<string, string | number>) => string }) {
   const [expanded, setExpanded] = useState(false)
   return (
     <div

@@ -37,32 +37,6 @@ function fmtDateShort(d: string | null | undefined): string {
   return `${day} ${MONTHS[mon - 1]}`
 }
 
-const SALARY_DESC_MAX_LEN = 40
-
-const STATEMENT_TYPE_META: Record<string, { labelKey: string; icon: string }> = {
-  tarjeta_credito: { labelKey: 'mesAMes.stmtTypeCredit', icon: '💳' },
-  cuenta_ahorro:   { labelKey: 'mesAMes.stmtTypeSavings', icon: '🏦' },
-}
-
-function statementMeta(type: string, t: (k: string) => string) {
-  const meta = STATEMENT_TYPE_META[type]
-  if (!meta) return { label: type, icon: '📄' }
-  return { label: t(meta.labelKey), icon: meta.icon }
-}
-
-// Keywords identifying internal bolsillo/pocket movements — mirrors backend _INTERNAL_MOVEMENT_KEYWORDS.
-// 'rendimientos financieros' is intentionally NOT listed: those are real income.
-const BOLSILLO_KEYWORDS = [
-  'bolsillo',               // catches every variant (débito/abono/transferencia al bolsillo, etc.)
-  'traslado rendimientos',
-  'abono rendimientos netos',
-]
-
-function isInternalMovement(description: string): boolean {
-  const lower = description.toLowerCase()
-  return BOLSILLO_KEYWORDS.some(kw => lower.includes(kw))
-}
-
 // ── Month status badge ────────────────────────────────────────────────────────
 
 const STATUS_META: Record<string, { bg: string; color: string; dot: string; key: string }> = {
@@ -81,12 +55,6 @@ const STATUS_LABEL: Record<string, string> = {
   ACTIVO:  'Activo',
   PARCIAL: 'Parcial',
 }
-const STATUS_BG: Record<string, string> = {
-  CERRADO: 'rgba(22,163,74,0.12)',
-  ACTIVO:  'rgba(202,138,4,0.12)',
-  PARCIAL: 'rgba(100,116,139,0.10)',
-}
-
 function StatusBadge({ status }: { status: string }) {
   const { t } = useLanguage()
   const meta = STATUS_META[status] ?? STATUS_META['PARCIAL']
@@ -246,11 +214,11 @@ function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardP
   const [detailOpen, setDetailOpen] = useState(false)
 
   const {
-    salary, other_income, total_income, credit_card, savings_account, balance,
+    salary, total_income, credit_card, savings_account, balance,
     has_savings, has_credit, patrimonio_davivienda, patrimonio_neto,
     month_status, expense_breakdown,
     next_payment_confirmed, next_payment_confirmation_date,
-    next_payment_confirmation_amount, ahorro_real,
+    next_payment_confirmation_amount,
   } = summary
 
   if (!has_savings && !has_credit) return null
@@ -258,7 +226,6 @@ function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardP
   const savingsBankName = summary.savings_bank_name ?? 'Cuenta de ahorros'
   const creditBankName  = summary.credit_bank_name  ?? 'Tarjeta de crédito'
   const hasPatrimonio   = savings_account != null && (savings_account.nuevo_saldo > 0 || savings_account.saldo_bolsillo > 0)
-  const deudaFalabella  = patrimonio_davivienda - patrimonio_neto
   const totalOut        = balance ? balance.card_payment + balance.other_expenses : 0
   const diff            = balance?.difference ?? 0
   const diffColor       = diff >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'
@@ -309,16 +276,10 @@ function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardP
         <span style={{ color: 'var(--text-muted)' }}>🏦 {savingsBankName}</span>
         <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>{fmt(savings_account.nuevo_saldo)}</span>
       </div>
-      {deudaFalabella > 0 && (
-        <div className="flex justify-between">
-          <span style={{ color: 'var(--text-muted)' }}>💳 Deuda {creditBankName}</span>
-          <span className="font-mono" style={{ color: 'var(--accent-red)' }}>-{fmt(deudaFalabella)}</span>
-        </div>
-      )}
       <div className="flex justify-between pt-1 mt-0.5 font-semibold" style={{ borderTop: '1px solid var(--border)' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Patrimonio neto</span>
-        <span className="font-mono" style={{ color: patrimonio_neto >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
-          {patrimonio_neto >= 0 ? '+' : ''}{fmt(patrimonio_neto)}
+        <span className="font-mono" style={{ color: patrimonio_neto == null ? 'var(--text-muted)' : patrimonio_neto >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+          {patrimonio_neto == null ? t('mesAMes.netUnknown') : fmt(patrimonio_neto)}
         </span>
       </div>
     </div>
@@ -332,7 +293,7 @@ function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardP
       { label: 'Ingresos',  value: total_income,   color: 'var(--accent-green)', sign: '+', show: has_savings },
       { label: 'Egresos',   value: totalOut,        color: 'var(--accent-red)',   sign: '-', show: has_savings },
       { label: 'Diferencia',value: Math.abs(diff),  color: diffColor,             sign: diff >= 0 ? '+' : '-', show: balance != null },
-      { label: 'Patrimonio',value: Math.abs(patrimonio_neto), color: patrimonio_neto >= 0 ? 'var(--accent-green)' : 'var(--accent-red)', sign: patrimonio_neto >= 0 ? '+' : '-', show: hasPatrimonio },
+      { label: t('mesAMes.ownMoney'), value: Math.abs(patrimonio_davivienda), color: patrimonio_davivienda >= 0 ? 'var(--accent-green)' : 'var(--accent-red)', sign: patrimonio_davivienda >= 0 ? '+' : '-', show: hasPatrimonio },
     ].filter(c => c.show)
 
     return (
@@ -409,9 +370,9 @@ function BalanceCard({ summary, userHasCreditCards, balanceStyle }: BalanceCardP
             </div>
             {hasPatrimonio && (
               <div className="text-right">
-                <div className="text-xs mb-0.5" style={{ color: 'var(--text-muted)' }}>{t('mesAMes.patrimonio')}</div>
-                <div className="text-sm font-mono font-semibold" style={{ color: patrimonio_neto >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
-                  {patrimonio_neto >= 0 ? '+' : ''}{fmt(patrimonio_neto)}
+                <div className="text-xs mb-0.5" style={{ color: 'var(--text-muted)' }}>{t('mesAMes.ownMoney')}</div>
+                <div className="text-sm font-mono font-semibold" style={{ color: patrimonio_davivienda >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                  {fmt(patrimonio_davivienda)}
                 </div>
               </div>
             )}
@@ -554,6 +515,20 @@ export function MesAMes({ categories }: MesAMesProps) {
     </div>
   )
 
+  const calendarYears = [...new Set(calMonths.map(ym => ym.slice(0, 4)))].sort((a, b) => b.localeCompare(a))
+  const selectedYear = selected?.slice(0, 4) ?? calendarYears[0]
+  const recentYears = calendarYears.slice(0, 3)
+  const visibleYears = selectedYear && !recentYears.includes(selectedYear)
+    ? [...calendarYears.slice(0, 2), selectedYear]
+    : recentYears
+  const otherYears = calendarYears.filter(year => !visibleYears.includes(year))
+  const yearMonths = calMonths.filter(ym => ym.startsWith(selectedYear ?? '')).sort((a, b) => b.localeCompare(a))
+  const selectYear = (year: string) => {
+    if (year === selectedYear) return
+    const firstMonth = calMonths.filter(ym => ym.startsWith(year)).sort((a, b) => b.localeCompare(a))[0]
+    if (firstMonth) setSelected(firstMonth)
+  }
+
   // Load available calendar months and all statement months (for bank name lookup)
   useEffect(() => {
     fetchCalendarMonths().then((months) => {
@@ -656,59 +631,49 @@ export function MesAMes({ categories }: MesAMesProps) {
         >
           {t('mesAMes.calendarMonths')}
         </div>
-        <div className="px-4 py-5" style={{ overflowX: 'auto' }}>
-          <div className="relative flex items-start" style={{ minWidth: 'max-content' }}>
-            {/* Connecting line through circle centers */}
-            {calMonths.length > 1 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 13,
-                  left: 60,
-                  width: 'calc(100% - 120px)',
-                  height: 1,
-                  background: 'var(--border)',
-                  zIndex: 0,
-                }}
-              />
-            )}
-            {calMonths.map((ym) => {
+        <div className="flex items-center gap-2 px-4 pt-3" role="group" aria-label={lang === 'es' ? 'Años' : 'Years'}>
+          {visibleYears.map(year => (
+            <button key={year} type="button" aria-pressed={selectedYear === year}
+              onClick={() => selectYear(year)}
+              className="rounded-lg px-4 py-1.5 text-sm font-semibold"
+              style={{ background: selectedYear === year ? 'var(--accent-primary)' : 'var(--bg-tertiary)',
+                color: selectedYear === year ? '#fff' : 'var(--text-secondary)' }}>
+              {year}
+            </button>
+          ))}
+          {otherYears.length > 0 && (
+            <select value="" onChange={e => selectYear(e.target.value)}
+              aria-label={lang === 'es' ? 'Seleccionar otro año' : 'Select another year'}
+              title={lang === 'es' ? 'Otros años' : 'Other years'}
+              className="rounded-lg px-2 py-1.5 text-sm cursor-pointer"
+              style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+              <option value="" disabled>...</option>
+              {otherYears.map(year => <option key={year} value={year}>{year}</option>)}
+            </select>
+          )}
+        </div>
+        <div className="px-4 py-5">
+          <div className="grid gap-y-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(68px, 100%), 1fr))' }}>
+            {yearMonths.map((ym) => {
               const status = monthStatuses[ym] ?? 'PARCIAL'
               const isSelected = selected === ym
               const color = STATUS_COLOR[status] ?? '#64748b'
               return (
-                <button
-                  key={ym}
+                <button key={ym} type="button" aria-pressed={isSelected} title={calendarMonthLabel(ym, MONTH_NAMES)}
                   onClick={() => setSelected(ym)}
-                  className="relative z-10 flex flex-col items-center transition-all hover:opacity-90"
-                  style={{ minWidth: 120, padding: '0 8px' }}
-                >
-                  {/* Circle node */}
-                  <div
-                    className="w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all mb-2 flex-shrink-0"
-                    style={{
-                      borderColor: color,
-                      background: isSelected ? color : 'var(--bg-secondary)',
-                      boxShadow: isSelected ? `0 0 0 4px ${color}2a` : 'none',
-                    }}
-                  >
-                    {isSelected && (
-                      <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                        <path d="M1 4l3 3 5-6" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    )}
-                  </div>
-                  {/* Month label */}
-                  <div
-                    className="text-xs font-semibold text-center leading-tight"
-                    style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                  >
-                    {calendarMonthLabel(ym, MONTH_NAMES)}
-                  </div>
-                  {/* Status */}
-                  <div className="text-xs mt-0.5 text-center" style={{ color }}>
-                    {STATUS_META[status]?.dot} {STATUS_LABEL[status] ?? status}
-                  </div>
+                  className="relative flex flex-col items-center min-w-0 transition-opacity hover:opacity-80">
+                  <span aria-hidden="true" className="absolute left-0 right-0" style={{ top: 13, height: 1, background: 'var(--border)' }} />
+                  <span className="relative w-7 h-7 rounded-full border-2 flex items-center justify-center mb-2"
+                    style={{ borderColor: color, background: isSelected ? color : 'var(--bg-secondary)',
+                      boxShadow: isSelected ? '0 0 0 4px ' + color + '2a' : 'none' }}>
+                    {isSelected && <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+                      <path d="M1 4l3 3 5-6" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>}
+                  </span>
+                  <span className="text-xs font-semibold" style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                    {MONTH_NAMES[Number(ym.slice(5, 7)) - 1]?.slice(0, 3)}
+                  </span>
+                  <span className="text-xs mt-0.5" style={{ color }}>{STATUS_LABEL[status] ?? status}</span>
                 </button>
               )
             })}

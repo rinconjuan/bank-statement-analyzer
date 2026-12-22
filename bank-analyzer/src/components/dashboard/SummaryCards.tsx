@@ -1,3 +1,4 @@
+import { CardinalIcon } from '../layout/CardinalIcon'
 import { MovementsSummary } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 
@@ -30,7 +31,7 @@ export function SummaryCards({ summary, statementType = 'cuenta_ahorro', minPaym
       label: isCreditCard ? t('cards.payments') : t('cards.income'),
       value: income,
       color: 'var(--accent-green)',
-      icon: isCreditCard ? '💳' : '↑',
+      icon: isCreditCard ? 'card' as const : 'up' as const,
       bg: 'rgba(34,197,94,0.08)',
       hint: isCreditCard ? t('cards.paymentsHint') : undefined,
       breakdown: false,
@@ -39,16 +40,16 @@ export function SummaryCards({ summary, statementType = 'cuenta_ahorro', minPaym
       label: isCreditCard ? t('cards.totalCharges') : t('cards.expenses'),
       value: expenses,
       color: 'var(--accent-red)',
-      icon: '↓',
+      icon: 'down' as const,
       bg: 'rgba(239,68,68,0.08)',
       hint: isCreditCard ? t('cards.chargesHint') : undefined,
       breakdown: isCreditCard && expensesByMonth.length > 1,
     },
     {
-      label: isCreditCard ? t('cards.pendingBalance') : t('cards.balance'),
-      value: balance,
-      color: balance >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
-      icon: isCreditCard ? '⚖️' : '≈',
+      label: isCreditCard ? t('cards.pendingBalance') : nuevoSaldo != null ? t('cards.finalBalance') : t('cards.balance'),
+      value: !isCreditCard && nuevoSaldo != null ? nuevoSaldo : balance,
+      color: !isCreditCard && nuevoSaldo != null ? 'var(--brand-highlight)' : balance >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+      icon: 'balance' as const,
       bg: balance >= 0 ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)',
       hint: isCreditCard ? (balance >= 0 ? t('cards.inFavor') : t('cards.amountDue')) : undefined,
       breakdown: false,
@@ -61,7 +62,8 @@ export function SummaryCards({ summary, statementType = 'cuenta_ahorro', minPaym
         {cards.map((card) => (
           <div
             key={card.label}
-            className="rounded-xl p-5"
+            data-tone={card.color.includes('brand') ? 'brand' : card.color.includes('green') ? 'positive' : 'negative'}
+            className="cardinal-stat-card rounded-xl p-5"
             style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
           >
             <div className="flex items-center justify-between mb-3">
@@ -70,7 +72,7 @@ export function SummaryCards({ summary, statementType = 'cuenta_ahorro', minPaym
                 className="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold"
                 style={{ background: card.bg, color: card.color }}
               >
-                {card.icon}
+                <CardinalIcon name={card.icon} size={18} />
               </div>
             </div>
             <div
@@ -100,16 +102,16 @@ export function SummaryCards({ summary, statementType = 'cuenta_ahorro', minPaym
               </div>
             )}
             {/* Saldo anterior / final context — only for savings account Balance card */}
-            {card.label === t('cards.balance') && !isCreditCard && saldoAnterior != null && nuevoSaldo != null && (
+            {(card.label === t('cards.balance') || card.label === t('cards.finalBalance')) && !isCreditCard && saldoAnterior != null && nuevoSaldo != null && (
               <div className="mt-3 pt-2 flex flex-col gap-1" style={{ borderTop: '1px solid var(--border)' }}>
                 <div className="flex justify-between text-xs">
                   <span style={{ color: 'var(--text-muted)' }}>{t('cards.prevBalance')}</span>
                   <span style={{ color: 'var(--text-secondary)' }}>{formatAmount(saldoAnterior)}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span style={{ color: 'var(--text-muted)' }}>{t('cards.finalBalance')}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{t('cards.variation')}</span>
                   <span style={{ color: nuevoSaldo >= (saldoAnterior ?? 0) ? 'var(--accent-green)' : 'var(--accent-red)' }}>
-                    {formatAmount(nuevoSaldo)}
+                    {formatAmount(nuevoSaldo - saldoAnterior)}
                     {' '}{nuevoSaldo >= (saldoAnterior ?? 0) ? '📈' : '📉'}
                   </span>
                 </div>

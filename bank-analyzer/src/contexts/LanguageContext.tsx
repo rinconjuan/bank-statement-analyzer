@@ -28,7 +28,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     let value = dict[key] ?? key
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
-        value = value.replaceAll(`{${k}}`, String(v))
+        value = value.split(`{${k}}`).join(String(v))
       })
     }
     return value

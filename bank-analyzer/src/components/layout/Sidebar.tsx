@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import cardinalMark from '../../../assets/cardinal.svg'
+import { CardinalIcon, CardinalIconName } from './CardinalIcon'
 import { MonthWithStats } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 
@@ -24,16 +26,16 @@ export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, o
     ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     : ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
-  const NAV_ITEMS = [
-    { view: 'dashboard'  as const, icon: '📊', labelKey: 'nav.dashboard'   },
-    { view: 'mes_a_mes'  as const, icon: '📅', labelKey: 'nav.mesAMes'     },
-    { view: 'tendencias' as const, icon: '📈', labelKey: 'nav.tendencias'  },
-    { view: 'settings'   as const, icon: '⚙️', labelKey: 'nav.settings'    },
+  const NAV_ITEMS: { view: SidebarProps['activeView']; icon: CardinalIconName; labelKey: string }[] = [
+    { view: 'dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
+    { view: 'mes_a_mes', icon: 'calendar', labelKey: 'nav.mesAMes' },
+    { view: 'tendencias', icon: 'trends', labelKey: 'nav.tendencias' },
+    { view: 'settings', icon: 'settings', labelKey: 'nav.settings' },
   ]
 
   return (
     <aside
-      className="flex flex-col h-full flex-shrink-0 transition-all duration-200"
+      className="cardinal-sidebar flex flex-col h-full flex-shrink-0 transition-all duration-200"
       style={{
         width: collapsed ? 64 : 256,
         background: 'var(--bg-secondary)',
@@ -47,13 +49,16 @@ export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, o
           padding: collapsed ? '14px 0' : '20px',
           borderBottom: '1px solid var(--border)',
           justifyContent: collapsed ? 'center' : 'space-between',
+          flexDirection: collapsed ? 'column' : 'row',
+          gap: collapsed ? 8 : 0,
         }}
       >
+        {collapsed && <img src={cardinalMark} alt="CARDINAL" className="w-8 h-8" />}
         {!collapsed && (
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-2xl">🏦</span>
+            <img src={cardinalMark} alt="" className="w-9 h-9 flex-shrink-0" />
             <div className="min-w-0">
-              <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>Bank Analyzer</div>
+              <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>CARDINAL</div>
               <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{t('sidebar.tagline')}</div>
             </div>
           </div>
@@ -83,20 +88,21 @@ export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, o
         {NAV_ITEMS.map(({ view, icon, labelKey }) => (
           <button
             key={view}
+            aria-current={activeView === view ? 'page' : undefined}
             onClick={() => onViewChange(view)}
             title={collapsed ? t(labelKey) : undefined}
-            className="flex items-center rounded-lg transition-all"
+            className="cardinal-nav-item flex items-center rounded-lg transition-all"
             style={{
               gap: collapsed ? 0 : 8,
               padding: collapsed ? '10px 0' : '8px 12px',
               width: collapsed ? 44 : '100%',
               height: collapsed ? 44 : undefined,
               justifyContent: collapsed ? 'center' : 'flex-start',
-              background: activeView === view ? 'var(--accent-primary)' : 'transparent',
-              color: activeView === view ? '#fff' : 'var(--text-secondary)',
+              background: activeView === view ? 'var(--nav-active)' : 'transparent',
+              color: activeView === view ? 'var(--brand-highlight)' : 'var(--text-secondary)',
             }}
           >
-            <span style={{ fontSize: collapsed ? 20 : 16 }}>{icon}</span>
+            <CardinalIcon name={icon} size={20} />
             {!collapsed && <span className="text-sm">{t(labelKey)}</span>}
           </button>
         ))}
@@ -152,7 +158,7 @@ export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, o
                   style={{
                     height: 44,
                     fontSize: 20,
-                    background: isActive ? 'rgba(79,127,255,0.15)' : 'transparent',
+                    background: isActive ? 'var(--nav-active)' : 'transparent',
                     borderLeft: isActive ? '3px solid var(--accent-primary)' : '3px solid transparent',
                   }}
                 >
@@ -166,12 +172,12 @@ export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, o
                 onClick={() => onSelectMonth(m.id)}
                 className="group relative flex items-center justify-between px-3 py-2 rounded-lg mb-1 cursor-pointer transition-all mx-3"
                 style={{
-                  background: isActive ? 'rgba(79,127,255,0.15)' : 'transparent',
-                  border: isActive ? '1px solid rgba(79,127,255,0.3)' : '1px solid transparent',
+                  background: isActive ? 'var(--nav-active)' : 'transparent',
+                  border: isActive ? '1px solid var(--border-subtle)' : '1px solid transparent',
                 }}
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-medium truncate" style={{ color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                  <div className="text-sm font-medium truncate" style={{ color: isActive ? 'var(--brand-highlight)' : 'var(--text-primary)' }}>
                     {icon} {MONTH_NAMES[m.month - 1]} {m.year}
                   </div>
                   <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>

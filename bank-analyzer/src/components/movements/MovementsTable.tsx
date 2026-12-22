@@ -22,6 +22,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
   const [search, setSearch] = useState('')
   const [catFilters, setCatFilters] = useState<number[]>([])
   const [catOpen, setCatOpen] = useState(false)
+  const [amountSort, setAmountSort] = useState<'asc' | 'desc' | null>(null)
 
   const isCreditCard = statementType === 'tarjeta_credito'
 
@@ -33,21 +34,29 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
 
   const visibleMovements = useMemo(() => {
     if (catFilters.length === 0) return movements
-    return movements.filter(m => m.category_id != null && catFilters.includes(m.category_id))
+    return movements.filter(m => catFilters.includes(m.category_id ?? -1))
   }, [movements, catFilters])
 
-  /** Aggregate totals per category from the currently visible movements, split by type */
+  const sortedMovements = useMemo(() => {
+    if (!amountSort) return visibleMovements
+    return [...visibleMovements].sort((a, b) =>
+      amountSort === 'desc' ? b.amount - a.amount : a.amount - b.amount)
+  }, [visibleMovements, amountSort])
+
+  /** Keep category totals available while filtering the table. */
   const categoryTotals = useMemo(() => {
-    const map = new Map<string, { name: string; icon: string; color: string; income: number; expense: number; count: number }>()
-    for (const m of visibleMovements) {
-      const key = translateCategoryName(m.category?.name ?? 'Sin categoría', lang)
-      const existing = map.get(key)
+    const map = new Map<number, { id: number; name: string; icon: string; color: string; income: number; expense: number; count: number }>()
+    for (const m of movements) {
+      const id = m.category_id ?? -1
+      const key = m.category ? translateCategoryName(m.category.name, lang) : t('movements.uncategorized')
+      const existing = map.get(id)
       if (existing) {
         if (m.type === 'Ingreso') existing.income += m.amount
         else existing.expense += m.amount
         existing.count += 1
       } else {
-        map.set(key, {
+        map.set(id, {
+          id,
           name: key,
           icon: m.category?.icon ?? '📦',
           color: m.category?.color ?? '#94a3b8',
@@ -58,7 +67,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
       }
     }
     return Array.from(map.values()).sort((a, b) => (b.income + b.expense) - (a.income + a.expense))
-  }, [visibleMovements])
+  }, [movements, lang, t])
 
   const grandIncome = useMemo(() => visibleMovements.filter(m => m.type === 'Ingreso').reduce((s, m) => s + m.amount, 0), [visibleMovements])
   const grandExpense = useMemo(() => visibleMovements.filter(m => m.type === 'Egreso').reduce((s, m) => s + m.amount, 0), [visibleMovements])
@@ -191,7 +200,12 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
                     <th className="px-4 py-2.5 text-xs font-medium sticky top-0 z-10" style={{ color: 'var(--text-muted)', background: 'var(--bg-tertiary)' }}>{t('mesAMes.colDate')}</th>
                     <th className="px-4 py-2.5 text-xs font-medium sticky top-0 z-10" style={{ color: 'var(--text-muted)', background: 'var(--bg-tertiary)' }}>{t('mesAMes.colDesc')}</th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-right sticky top-0 z-10" style={{ color: 'var(--text-muted)', background: 'var(--bg-tertiary)' }}>{t('mesAMes.colAmount')}</th>
+                    <th aria-sort={amountSort === 'asc' ? 'ascending' : amountSort === 'desc' ? 'descending' : 'none'} className="px-4 py-2.5 text-xs font-medium text-right sticky top-0 z-10" style={{ color: 'var(--text-muted)', background: 'var(--bg-tertiary)' }}>
+                      <button type="button" onClick={() => setAmountSort(v => v === 'desc' ? 'asc' : 'desc')}
+                        title={t('movements.sortAmount')} className="inline-flex items-center gap-1 hover:opacity-75">
+                        {t('mesAMes.colAmount')} <span aria-hidden="true">{amountSort === 'asc' ? '\u2191' : amountSort === 'desc' ? '\u2193' : '\u2195'}</span>
+                      </button>
+                    </th>
                     <th className="px-4 py-2.5 text-xs font-medium sticky top-0 z-10" style={{ color: 'var(--text-muted)', background: 'var(--bg-tertiary)' }}>{t('mesAMes.colType')}</th>
                     {isCreditCard && (
                       <th className="px-4 py-2.5 text-xs font-medium text-right sticky top-0 z-10" style={{ color: 'var(--text-muted)', background: 'var(--bg-tertiary)' }}>{t('mesAMes.colInstallment')}</th>
@@ -200,7 +214,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleMovements.map((m) => (
+                  {sortedMovements.map((m) => (
                     <MovementRow key={m.id} movement={m} categories={categories} onUpdated={onRefresh} showCuota={isCreditCard} />
                   ))}
                 </tbody>
@@ -232,7 +246,12 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
           </div>
           <div className="flex flex-col gap-2 overflow-y-auto" style={{ maxHeight: 420 }}>
             {categoryTotals.map((cat) => (
-              <div key={cat.name} className="min-w-0">
+              <button type="button" key={cat.id}
+                aria-pressed={catFilters.length === 1 && catFilters[0] === cat.id}
+                onClick={() => setCatFilters(prev => prev.length === 1 && prev[0] === cat.id ? [] : [cat.id])}
+                className="min-w-0 text-left rounded-lg px-1.5 py-1 transition-colors hover:bg-white/5"
+                style={{ background: catFilters.includes(cat.id) ? 'var(--bg-tertiary)' : 'transparent',
+                  border: `1px solid ${catFilters.includes(cat.id) ? cat.color : 'transparent'}` }}>
                 <div className="flex items-center gap-1.5 mb-0.5">
                   <span className="flex-shrink-0 rounded-full" style={{ width: 7, height: 7, background: cat.color }} />
                   <span className="text-xs truncate flex-1" style={{ color: 'var(--text-secondary)' }} title={cat.name}>
@@ -251,10 +270,15 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
                     </span>
                   )}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
           {/* Totals divider */}
+          {catFilters.length > 0 && (
+            <button type="button" onClick={clearCats} className="mt-2 text-xs" style={{ color: 'var(--accent-primary)' }}>
+              {t('movements.clear')}
+            </button>
+          )}
           <div className="mt-3 pt-3 flex flex-col gap-1" style={{ borderTop: '1px solid var(--border)' }}>
             {grandIncome > 0 && (
               <div className="flex items-center justify-between">

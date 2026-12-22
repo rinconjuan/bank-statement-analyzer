@@ -83,8 +83,8 @@ export interface MonthWithStats {
   total_payment: number | null
   fecha_corte: string | null
   fecha_limite_pago: string | null
-  cupo_total: number
-  cupo_disponible: number
+  cupo_total: number | null
+  cupo_disponible: number | null
   consumos_periodo: number
   // Davivienda balance fields
   saldo_anterior: number | null
@@ -143,10 +143,11 @@ export class StatementReviewError extends Error {
     super(warnings.join('\n'))
   }
 }
-export async function uploadStatement(file: File, statementType: string = 'cuenta_ahorro', password: string = '', confirmWarnings = false, edits: ReviewMovement[] = []): Promise<UploadResponse> {
+export async function uploadStatement(file: File, statementType: string = 'cuenta_ahorro', password: string = '', confirmWarnings = false, edits: ReviewMovement[] = [], bank = ''): Promise<UploadResponse> {
   const form = new FormData()
   form.append('file', file)
   form.append('statement_type', statementType)
+  form.append('bank', bank)
   form.append('password', password)
   form.append('confirm_warnings', String(confirmWarnings))
   form.append('review_edits', JSON.stringify(edits))
@@ -231,8 +232,8 @@ export interface CreditSummary {
   pago_minimo: number
   pago_total: number
   fecha_limite: string | null
-  cupo_total: number
-  cupo_disponible: number
+  cupo_total: number | null
+  cupo_disponible: number | null
   consumos_por_mes: CreditSummaryMonth[]
   total_consumos_nuevos: number
   total_diferidos: number
@@ -366,7 +367,7 @@ export interface MonthlySummary {
   has_savings: boolean
   has_credit: boolean
   patrimonio_davivienda: number
-  patrimonio_neto: number
+  patrimonio_neto: number | null
   expense_breakdown: ExpenseBreakdownItem[]
   next_payment_confirmed: boolean
   next_payment_confirmation_date: string | null
@@ -394,3 +395,23 @@ export const fetchMonthlySummary = (year: number, month: number) =>
 
 export const fetchAvailableMonths = () =>
   request<AvailableMonth[]>('/api/v1/summary/available-months')
+
+
+export interface ReclassificationRow {
+  id: number
+  date: string
+  description: string
+  amount: number
+  type: string
+  category: string
+  keyword: string
+  manual: boolean
+  eligible: boolean
+}
+export interface ReclassificationResult {
+  rows: ReclassificationRow[]
+  count: number
+  applied: number
+}
+export const reclassifyCategory = (id: number, apply = false, includeManual = false) =>
+  request<ReclassificationResult>(`/api/v1/categories/${id}/reclassify?apply=${apply}&include_manual=${includeManual}`, { method: 'POST' })

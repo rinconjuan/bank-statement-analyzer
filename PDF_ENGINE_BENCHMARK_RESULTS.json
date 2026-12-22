@@ -1,0 +1,26 @@
+{
+  "docling": [
+    {
+      "seconds": 46.45,
+      "characters": 5040,
+      "anchors_found": null
+    },
+    {
+      "seconds": 5.47,
+      "characters": 16199,
+      "anchors_found": 3
+    }
+  ],
+  "paddle": [
+    {
+      "seconds": 208.41,
+      "characters": 78108,
+      "anchors_found": null
+    },
+    {
+      "seconds": 417.75,
+      "characters": 308489,
+      "anchors_found": 3
+    }
+  ]
+}

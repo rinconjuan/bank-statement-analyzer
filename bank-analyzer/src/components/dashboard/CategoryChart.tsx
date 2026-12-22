@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { MovementsSummary } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translateCategoryName } from '../../i18n/categories'
@@ -21,27 +22,30 @@ interface DataItem {
 }
 
 // ── Opción 1: Barras horizontales ─────────────────────────────────────────────
-function Option1({ data, total }: { data: DataItem[]; total: number }) {
+function Option1({ data, total, selected, onSelect }: {
+  data: DataItem[]; total: number; selected: string | null; onSelect: (name: string) => void
+}) {
   return (
-    <div className="flex flex-col gap-1.5 overflow-y-auto" style={{ maxHeight: 215 }}>
+    <div className="flex flex-col gap-1.5 overflow-y-auto" style={{ maxHeight: 360 }}>
       {data.map((item, i) => {
         const pct = total > 0 ? (item.value / total) * 100 : 0
         return (
-          <div key={i} className="flex items-center gap-2">
+          <button type="button" key={i} className="cardinal-category-row flex items-center gap-2"
+            aria-pressed={selected === item.name} onClick={() => onSelect(item.name)}>
             <span className="flex-shrink-0" style={{ fontSize: 13 }}>{item.icon}</span>
-            <span className="text-xs truncate flex-shrink-0" style={{ color: 'var(--text-secondary)', width: 88 }} title={item.shortName}>
+            <span className="text-xs truncate flex-shrink-0" style={{ color: 'var(--text-secondary)', width: "clamp(105px, 18%, 220px)" }} title={item.shortName}>
               {item.shortName}
             </span>
-            <div className="flex-1 rounded-full overflow-hidden" style={{ height: 7, background: 'var(--bg-tertiary)' }}>
-              <div style={{ width: `${pct}%`, height: '100%', background: item.color, borderRadius: 9999 }} />
-            </div>
+            <span className="flex-1 rounded-full overflow-hidden" style={{ height: 7, background: 'var(--bg-tertiary)' }}>
+              <span style={{ display: 'block', width: String(pct) + '%', height: '100%', background: item.color, borderRadius: 9999 }} />
+            </span>
             <span className="text-xs font-mono flex-shrink-0" style={{ color: 'var(--text-muted)', width: 30, textAlign: 'right' }}>
               {pct.toFixed(0)}%
             </span>
             <span className="text-xs font-mono flex-shrink-0" style={{ color: 'var(--text-primary)', width: 50, textAlign: 'right' }}>
               {formatAmount(item.value)}
             </span>
-          </div>
+          </button>
         )
       })}
     </div>
@@ -51,6 +55,7 @@ function Option1({ data, total }: { data: DataItem[]; total: number }) {
 // ── Main export ───────────────────────────────────────────────────────────────
 export function CategoryChart({ summary }: CategoryChartProps) {
   const { lang, t } = useLanguage()
+  const [selected, setSelected] = useState<string | null>(null)
 
   const allCategories = summary?.by_category ?? []
 
@@ -66,6 +71,7 @@ export function CategoryChart({ summary }: CategoryChartProps) {
     .sort((a, b) => b.value - a.value)
 
   const total = data.reduce((s, d) => s + d.value, 0)
+  const selectedItem = data.find(item => item.name === selected)
 
   if (allCategories.length === 0) {
     return (
@@ -80,7 +86,7 @@ export function CategoryChart({ summary }: CategoryChartProps) {
 
   return (
     <div
-      className="rounded-xl p-5 flex flex-col"
+      className="cardinal-panel rounded-xl p-5 flex flex-col"
       style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
     >
       <div className="mb-4">
@@ -92,7 +98,18 @@ export function CategoryChart({ summary }: CategoryChartProps) {
           {t('chart.noExpenses')}
         </div>
       ) : (
-        <Option1 data={data} total={total} />
+        <>
+          <Option1 data={data} total={total} selected={selected}
+            onSelect={name => setSelected(current => current === name ? null : name)} />
+          {selectedItem && (
+            <div className="mt-3 pt-3 flex items-center justify-between text-sm" style={{ borderTop: '1px solid var(--border)' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>{selectedItem.name}</span>
+              <strong className="font-mono" style={{ color: 'var(--text-primary)' }}>
+                {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(selectedItem.value)}
+              </strong>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

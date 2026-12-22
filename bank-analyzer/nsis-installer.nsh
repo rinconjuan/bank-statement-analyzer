@@ -4,6 +4,7 @@
 !macro customInstall
   ; Cerrar la aplicación si está corriendo
   nsExec.ExecToLog 'taskkill /IM "Bank Analyzer.exe" /F'
+  nsExec.ExecToLog 'taskkill /IM "CARDINAL.exe" /F'
 !macroend
 
 !macro preInit
@@ -19,5 +20,5 @@ nsis:
   perMachine: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: "Bank Analyzer"
+  shortcutName: "CARDINAL"
   deleteAppDataOnUninstall: false

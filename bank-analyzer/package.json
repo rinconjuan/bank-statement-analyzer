@@ -1,7 +1,7 @@
 {
   "name": "bank-analyzer",
-  "version": "1.3.6",
-  "description": "Bank Statement Analyzer Desktop App",
+  "version": "1.3.7",
+  "description": "CARDINAL Desktop App",
   "author": "Obalu Software by Muffler",
   "main": "electron-dist/main.js",
   "scripts": {
@@ -11,13 +11,15 @@
     "electron:build": "electron-builder",
     "preview": "vite preview",
     "backend:build": "powershell -NoProfile -ExecutionPolicy Bypass -File ./build-backend.ps1",
-    "preelectron:build": "npm run backend:build && npm run build"
+    "preelectron:build": "npm run backend:build && npm run build",
+    "typecheck": "tsc -p tsconfig.json",
+    "audit:deps": "npm audit"
   },
   "dependencies": {
     "electron-updater": "^6.1.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
-    "react-router-dom": "^6.22.0",
+    "react-router-dom": "^7.18.8",
     "recharts": "^2.12.0",
     "tree-kill": "^1.2.2"
   },
@@ -28,12 +30,18 @@
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.4.0",
     "concurrently": "^8.2.0",
-    "electron": "^39.8.5",
-    "electron-builder": "^26.8.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.4.0",
     "vite": "^8.0.8",
     "wait-on": "^7.2.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "plist": "^5.0.1",
+    "semver@>=7 <7.8.6": "^7.8.6",
+    "minimatch@>=7 <=11.0.7": "^11.0.8"
   }
 }

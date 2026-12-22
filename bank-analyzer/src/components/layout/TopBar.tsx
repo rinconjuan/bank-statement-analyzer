@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CardinalIcon } from './CardinalIcon'
 import { MonthWithStats } from '../../services/api'
 import { getExportUrl } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -41,7 +42,7 @@ export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
 
   return (
     <header
-      className="flex items-center justify-between px-6 py-3 flex-shrink-0"
+      className="cardinal-toolbar flex items-center justify-between px-6 py-3 flex-shrink-0"
       style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)', height: '56px' }}
     >
       <div>
@@ -92,7 +93,7 @@ export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
           style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
           title={lang === 'es' ? 'Switch to English' : 'Cambiar a Español'}
         >
-          🌐 {lang === 'es' ? 'ES' : 'EN'}
+<CardinalIcon name="globe" size={15} /> {lang === 'es' ? 'ES' : 'EN'}
         </button>
 
         {activeMonth && (
@@ -102,21 +103,21 @@ export function TopBar({ activeMonth, onUploadClick }: TopBarProps) {
               className="text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-80"
               style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
             >
-              📥 CSV
+              <CardinalIcon name="download" size={15} /> CSV
             </button>
             <button
               onClick={() => handleExport('excel')}
               className="text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-80"
               style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
             >
-              📊 Excel
+              <CardinalIcon name="sheet" size={15} /> Excel
             </button>
             <button
               onClick={() => handleExport('report')}
               className="text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-80"
               style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
             >
-              📄 {lang === 'es' ? 'Reporte' : 'Report'}
+              <CardinalIcon name="report" size={15} /> {lang === 'es' ? 'Reporte' : 'Report'}
             </button>
           </>
         )}

@@ -32,16 +32,16 @@ export function SavingsInsights({ summary, month }: SavingsInsightsProps) {
     if (balance >= 0) {
       insights.push({
         label: t('insights.savedMonth', { amount: fmt(balance) }),
-        color: '#16a34a',
+        color: 'var(--accent-green)',
         bg: 'rgba(22,163,74,0.10)',
-        dot: '#16a34a',
+        dot: 'var(--accent-green)',
       })
     } else {
       insights.push({
         label: t('insights.spentMore', { amount: fmt(Math.abs(balance)) }),
-        color: '#dc2626',
+        color: 'var(--accent-red)',
         bg: 'rgba(220,38,38,0.10)',
-        dot: '#dc2626',
+        dot: 'var(--accent-red)',
       })
     }
   }
@@ -52,9 +52,9 @@ export function SavingsInsights({ summary, month }: SavingsInsightsProps) {
     if (pct > 90) {
       insights.push({
         label: t('insights.spentPct', { pct: String(pct) }),
-        color: '#dc2626',
+        color: 'var(--accent-red)',
         bg: 'rgba(220,38,38,0.10)',
-        dot: '#dc2626',
+        dot: 'var(--accent-red)',
       })
     } else if (pct > 70) {
       insights.push({
@@ -66,9 +66,9 @@ export function SavingsInsights({ summary, month }: SavingsInsightsProps) {
     } else {
       insights.push({
         label: t('insights.spentPct', { pct: String(pct) }),
-        color: '#16a34a',
+        color: 'var(--accent-green)',
         bg: 'rgba(22,163,74,0.10)',
-        dot: '#16a34a',
+        dot: 'var(--accent-green)',
       })
     }
   }
@@ -79,16 +79,16 @@ export function SavingsInsights({ summary, month }: SavingsInsightsProps) {
     if (delta > 0) {
       insights.push({
         label: t('insights.balanceUp', { amount: fmt(delta) }),
-        color: '#16a34a',
+        color: 'var(--accent-green)',
         bg: 'rgba(22,163,74,0.10)',
-        dot: '#16a34a',
+        dot: 'var(--accent-green)',
       })
     } else if (delta < 0) {
       insights.push({
         label: t('insights.balanceDown', { amount: fmt(Math.abs(delta)) }),
-        color: '#dc2626',
+        color: 'var(--accent-red)',
         bg: 'rgba(220,38,38,0.10)',
-        dot: '#dc2626',
+        dot: 'var(--accent-red)',
       })
     }
   }
@@ -101,7 +101,7 @@ export function SavingsInsights({ summary, month }: SavingsInsightsProps) {
         <div
           key={i}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium"
-          style={{ background: insight.bg, color: insight.color, border: `1px solid ${insight.color}33` }}
+          style={{ background: insight.bg, color: insight.color, border: `1px solid color-mix(in srgb, ${insight.color} 30%, transparent)` }}
         >
           <span
             className="flex-shrink-0 rounded-full"

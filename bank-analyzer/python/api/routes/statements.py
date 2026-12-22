@@ -42,6 +42,7 @@ def _date_to_ym(date_str: str) -> str:
 async def upload_statement(
     file: UploadFile = File(...),
     statement_type: str = Form('cuenta_ahorro'),
+    bank: str = Form(''),
     password: str = Form(''),
     confirm_warnings: bool = Form(False),
     review_edits: str = Form('[]'),
@@ -54,6 +55,9 @@ async def upload_statement(
     if statement_type not in valid_types:
         statement_type = 'cuenta_ahorro'
 
+    if bank not in ('', 'davivienda', 'bancolombia', 'falabella', 'bbva', 'nequi'):
+        raise HTTPException(400, 'Banco no disponible')
+
     with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp:
         content = await file.read()
         tmp.write(content)
@@ -65,7 +69,10 @@ async def upload_statement(
             tmp_path,
             password=pdf_password,
             statement_type=statement_type,
+            bank_hint=bank or None,
         )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     except PDFPasswordRequiredError:
         raise HTTPException(422, detail='PDF_PASSWORD_REQUIRED')
     finally:
@@ -160,8 +167,9 @@ async def upload_statement(
         total_payment=pdf_meta.get('total_payment'),
         fecha_corte=pdf_meta.get('fecha_corte'),
         fecha_limite_pago=pdf_meta.get('fecha_limite_pago'),
-        cupo_total=pdf_meta.get('cupo_total') or 0.0,
-        cupo_disponible=pdf_meta.get('cupo_disponible') or 0.0,
+        cupo_total=pdf_meta.get('cupo_total'),
+        cupo_disponible=pdf_meta.get('cupo_disponible'),
+        cupo_disponible_verificado=int(pdf_meta.get('cupo_disponible') is not None),
         consumos_periodo=consumos_periodo,
         saldo_anterior=pdf_meta.get('saldo_anterior'),
         nuevo_saldo=pdf_meta.get('nuevo_saldo'),
@@ -234,8 +242,8 @@ def get_months(db: Session = Depends(get_db)):
             total_payment=m.total_payment,
             fecha_corte=m.fecha_corte,
             fecha_limite_pago=m.fecha_limite_pago,
-            cupo_total=m.cupo_total or 0.0,
-            cupo_disponible=m.cupo_disponible or 0.0,
+            cupo_total=m.cupo_total,
+            cupo_disponible=m.cupo_disponible,
             consumos_periodo=m.consumos_periodo or 0.0,
             saldo_anterior=m.saldo_anterior,
             nuevo_saldo=m.nuevo_saldo,
@@ -366,8 +374,8 @@ def get_credit_summary(month_id: int, db: Session = Depends(get_db)):
         pago_minimo=month.min_payment or 0.0,
         pago_total=month.total_payment or 0.0,
         fecha_limite=month.fecha_limite_pago,
-        cupo_total=month.cupo_total or 0.0,
-        cupo_disponible=month.cupo_disponible or 0.0,
+        cupo_total=month.cupo_total,
+        cupo_disponible=month.cupo_disponible,
         consumos_por_mes=consumos_por_mes,
         total_consumos_nuevos=total_consumos_nuevos,
         total_diferidos=total_diferidos,

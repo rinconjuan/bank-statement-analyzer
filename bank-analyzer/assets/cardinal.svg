@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#24324a"/><stop offset="1" stop-color="#101827"/></linearGradient>
+    <linearGradient id="bird" x2="0" y2="1"><stop stop-color="#ff806b"/><stop offset="1" stop-color="#db3549"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="52" fill="url(#tile)"/>
+  <path d="M40 162 101 102 128 53 153 72 182 66 173 88 214 104 178 117 156 156 111 177 63 194 85 162Z" fill="url(#bird)"/>
+  <path d="M78 150 135 114 112 151 91 162Z" fill="#172237"/>
+  <path d="M173 88 214 104 178 106Z" fill="#ffac89"/>
+  <circle cx="157" cy="91" r="4" fill="#172237"/>
+</svg>

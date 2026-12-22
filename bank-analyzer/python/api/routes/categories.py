@@ -3,7 +3,8 @@ import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from models.database import get_db, Category, Movement
+from models.database import get_db, Category, Movement, UserCategoryRule
+from core.categorizer import category_reclassification_preview
 from models.schemas import Category as CategorySchema, CategoryCreate, CategoryUpdate, CategoryDeleteRequest
 
 router = APIRouter()
@@ -65,6 +66,29 @@ def update_category(category_id: int, data: CategoryUpdate, db: Session = Depend
     except Exception:
         keywords = []
     return CategorySchema(id=cat.id, name=cat.name, keywords=keywords, color=cat.color, icon=cat.icon)
+
+
+@router.post('/{category_id}/reclassify')
+def reclassify_category(category_id: int, apply: bool = False, include_manual: bool = False,
+                        db: Session = Depends(get_db)):
+    try:
+        rows = category_reclassification_preview(db, category_id, include_manual)
+    except ValueError:
+        raise HTTPException(404, 'Category not found')
+    eligible = {row['id'] for row in rows if row['eligible']}
+    if apply and eligible:
+        ids = list(eligible)
+        for start in range(0, len(ids), 500):
+            db.query(Movement).filter(Movement.id.in_(ids[start:start + 500])).update(
+                {Movement.category_id: category_id}, synchronize_session=False)
+        if include_manual:
+            from core.categorizer import _normalize
+            descriptions = {_normalize(row['description'].strip()) for row in rows if row['eligible'] and row['manual']}
+            for rule in db.query(UserCategoryRule).all():
+                if _normalize(rule.description_fragment.strip()) in descriptions:
+                    rule.category_id = category_id
+        db.commit()
+    return {'rows': rows, 'count': len(eligible), 'applied': len(eligible) if apply else 0}
 
 
 @router.delete('/{category_id}')

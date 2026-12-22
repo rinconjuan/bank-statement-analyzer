@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Category } from '../../services/api'
+import { Category, reclassifyCategory, ReclassificationResult } from '../../services/api'
 import { useLanguage } from '../../contexts/LanguageContext'
 
 interface CategoryEditorProps {
@@ -33,6 +33,36 @@ function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category
   const [keywords, setKeywords] = useState<string[]>([...cat.keywords])
   const [newKeyword, setNewKeyword] = useState('')
   const [saving, setSaving] = useState(false)
+  const [review, setReview] = useState<ReclassificationResult | null>(null)
+  const [includeManual, setIncludeManual] = useState(false)
+  const [reviewError, setReviewError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const loadReview = async (manual = false) => {
+    setBusy(true)
+    setReviewError(null)
+    try {
+      const result = await reclassifyCategory(cat.id, false, manual)
+      setIncludeManual(manual)
+      setReview(result)
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'Error al consultar movimientos')
+    } finally { setBusy(false) }
+  }
+
+  const applyReview = async () => {
+    setBusy(true)
+    setReviewError(null)
+    try {
+      const result = await reclassifyCategory(cat.id, true, includeManual)
+      setReview(null)
+      window.dispatchEvent(new Event('transactions-reclassified'))
+      window.alert(`Movimientos reclasificados: ${result.applied}`)
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'Error al reclasificar')
+    } finally { setBusy(false) }
+  }
+
 
   const handleDelete = async () => {
     const alternatives = allCategories.filter((c) => c.id !== cat.id)
@@ -107,6 +137,9 @@ function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category
             <button onClick={() => setEditing(true)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
               {t('catEditor.editBtn')}
             </button>
+            <button disabled={busy} onClick={() => loadReview()} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+              {t('catEditor.reclassifyBtn')}
+            </button>
             <button onClick={handleDelete} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--accent-red)', border: '1px solid rgba(239,68,68,0.2)' }}>
               {t('catEditor.deleteBtn')}
             </button>
@@ -163,6 +196,30 @@ function CategoryRow({ cat, allCategories, onUpdate, onDelete }: { cat: Category
           </div>
         </div>
       )}
+      {review && (
+        <div className="mt-4 p-3 rounded-lg space-y-3" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+          <h3 className="font-semibold text-sm">{t('catEditor.reviewTitle')} ? {cat.name}</h3>
+          <p className="text-xs">{t('catEditor.reviewCount', { n: String(review.count) })}</p>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={includeManual} disabled={busy} onChange={e => loadReview(e.target.checked)} />
+            {t('catEditor.includeManual')}
+          </label>
+          <div className="max-h-64 overflow-y-auto space-y-2">
+            {review.rows.map(row => (
+              <div key={row.id} className="text-xs p-2 rounded" style={{ background: 'var(--bg-tertiary)', opacity: row.eligible ? 1 : 0.6 }}>
+                <div className="font-medium">{row.description}</div>
+                <div>{row.date} ? {row.type} ? ${row.amount.toLocaleString()} ? {row.category}</div>
+                <div>{t('catEditor.matchedKeyword')}: {row.keyword}{row.manual ? ` ? ${t('catEditor.manualLabel')}` : ''}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <button disabled={busy || !review.count} onClick={applyReview} className="text-xs px-3 py-2 rounded-lg disabled:opacity-50" style={{ background: 'var(--accent-primary)', color: '#fff' }}>{t('catEditor.applyReview')}</button>
+            <button disabled={busy} onClick={() => { setReview(null); setReviewError(null) }} className="text-xs px-3 py-2">{t('catEditor.cancelBtn')}</button>
+          </div>
+        </div>
+      )}
+      {reviewError && <p className="text-xs mt-2" style={{ color: 'var(--accent-red)' }}>{reviewError}</p>}
     </div>
   )
 }

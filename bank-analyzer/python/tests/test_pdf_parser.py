@@ -5,6 +5,9 @@ from core import pdf_parser
 
 
 class _FakePage:
+    def extract_words(self, **kwargs):
+        return []
+
     def __init__(self, text: str):
         self._text = text
 

@@ -137,8 +137,8 @@ export function CreditCardSummary({ month }: Props) {
   const diasLimite = daysUntil(summary.fecha_limite)
   const urgente = diasLimite !== null && diasLimite <= 7
 
-  const cupoUsado = summary.cupo_total > 0 ? summary.cupo_total - summary.cupo_disponible : 0
-  const cupoUsadoPct = summary.cupo_total > 0 ? Math.round((cupoUsado / summary.cupo_total) * 100) : 0
+  const cupoUsado = summary.cupo_total != null && summary.cupo_disponible != null ? Math.max(0, summary.cupo_total - summary.cupo_disponible) : 0
+  const cupoUsadoPct = summary.cupo_total != null && summary.cupo_total > 0 && summary.cupo_disponible != null ? Math.round((cupoUsado / summary.cupo_total) * 100) : 0
   const detailMonths = summary.consumos_por_mes.filter((row) => row.total_cuota > 0)
   const activeMonth = selectedCuotaMes ?? detailMonths[0]?.mes ?? null
   const activeMonthSummary = summary.consumos_por_mes.find((row) => row.mes === activeMonth) ?? null
@@ -149,7 +149,7 @@ export function CreditCardSummary({ month }: Props) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-xl p-5" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+        <div className="cardinal-stat-card rounded-xl p-5" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('creditCard.paid')}</span>
             <div className="w-8 h-8 rounded-lg flex items-center justify-center text-sm" style={{ background: 'rgba(34,197,94,0.12)', color: 'var(--accent-green)' }}>✓</div>
@@ -180,7 +180,7 @@ export function CreditCardSummary({ month }: Props) {
           )}
         </div>
 
-        <div className="rounded-xl p-5" style={{ background: 'var(--bg-secondary)', border: `1px solid ${urgente ? 'var(--accent-red)' : 'var(--border)'}` }}>
+        <div className="cardinal-stat-card rounded-xl p-5" style={{ background: 'var(--bg-secondary)', border: `1px solid ${urgente ? 'var(--accent-red)' : 'var(--border)'}` }}>
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm truncate pr-2" style={{ color: 'var(--text-secondary)' }}>
               {summary.fecha_limite ? t('creditCard.payBefore', { date: summary.fecha_limite }) : t('creditCard.totalPayment')}
@@ -197,13 +197,13 @@ export function CreditCardSummary({ month }: Props) {
           )}
         </div>
 
-        <div className="rounded-xl p-5" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+        <div className="cardinal-stat-card rounded-xl p-5" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('creditCard.creditLimit')}</span>
             <div className="w-8 h-8 rounded-lg flex items-center justify-center text-sm" style={{ background: 'rgba(79,127,255,0.12)', color: 'var(--accent-primary)' }}>💳</div>
           </div>
-          <div className="font-display text-2xl tracking-tight" style={{ color: 'var(--accent-primary)' }}>{formatAmount(summary.cupo_disponible)}</div>
-          {summary.cupo_total > 0 && (
+          <div className="font-display text-2xl tracking-tight" style={{ color: 'var(--accent-primary)' }}>{summary.cupo_disponible == null ? t('creditCard.unknownLimit') : formatAmount(summary.cupo_disponible)}</div>
+          {summary.cupo_total != null && summary.cupo_total > 0 && summary.cupo_disponible != null && (
             <>
               <div className="mt-2 rounded-full overflow-hidden" style={{ height: 4, background: 'var(--bg-tertiary)' }}>
                 <div className="h-full rounded-full" style={{ width: `${cupoUsadoPct}%`, background: cupoUsadoPct > 80 ? 'var(--accent-red)' : 'var(--accent-primary)' }} />

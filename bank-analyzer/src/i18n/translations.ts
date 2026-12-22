@@ -23,7 +23,8 @@ const es: Dict = {
   'topBar.newStatement':  '+ Nuevo extracto',
 
   // ── Welcome screen ───────────────────────────────────────────────────────────
-  'welcome.title':    'Bienvenido a Bank Analyzer',
+  'dashboard.overviewHint': 'Resumen financiero del extracto seleccionado',
+  'welcome.title':    'Bienvenido a CARDINAL',
   'welcome.subtitle': 'Carga tu extracto bancario para comenzar',
   'welcome.button':   '+ Cargar extracto PDF',
 
@@ -46,6 +47,7 @@ const es: Dict = {
   'cards.minPaymentLabel':   'Pago mínimo',
   'cards.prevBalance':       'Saldo anterior',
   'cards.finalBalance':      'Saldo final',
+  'cards.variation': 'Variacion del saldo',
 
   // ── TrendsView ───────────────────────────────────────────────────────────────
   'trends.title':            '📈 Tendencias de gasto',
@@ -195,6 +197,7 @@ const es: Dict = {
   'mesAMes.beforeDate':  'antes del {date}',
 
   // ── Movements table ───────────────────────────────────────────────────────────
+  'movements.sortAmount':   'Ordenar por monto',
   'movements.search':       '🔍  Buscar movimientos...',
   'movements.category':     'Categoría',
   'movements.clear':        'Limpiar',
@@ -233,6 +236,7 @@ const es: Dict = {
   'creditCard.today':               '¡Hoy!',
   'creditCard.minPayment':          'Mínimo: {amount}',
   'creditCard.creditLimit':         'Cupo disponible',
+  'creditCard.unknownLimit':        'Sin informaci?n',
   'creditCard.usedPct':             '{pct}% usado · total {total}',
   'creditCard.spendByMonth':        'Consumo por mes',
   'creditCard.colMonth':            'Mes',
@@ -252,6 +256,8 @@ const es: Dict = {
   'mesAMes.ingresos':               'Ingresos',
   'mesAMes.egresos':                'Egresos',
   'mesAMes.patrimonio':             'Patrimonio',
+  'mesAMes.ownMoney': 'Dinero propio',
+  'mesAMes.netUnknown': 'Deuda sin verificar',
 
   // ── TopBar ────────────────────────────────────────────────────────────────────
   'topBar.updateTooltip': 'Reiniciar para instalar actualización',
@@ -265,6 +271,13 @@ const es: Dict = {
   'app.helpTooltip': 'Abrir sección de ayuda',
 
   // ── Category editor ───────────────────────────────────────────────────────────
+  'catEditor.reclassifyBtn': 'Reclasificar',
+  'catEditor.reviewTitle': 'Vista previa de reclasificaci?n',
+  'catEditor.reviewCount': '{n} movimientos se pueden actualizar con las palabras guardadas.',
+  'catEditor.includeManual': 'Incluir asignaciones manuales',
+  'catEditor.matchedKeyword': 'Palabra coincidente',
+  'catEditor.manualLabel': 'Asignaci?n manual',
+  'catEditor.applyReview': 'Aplicar reclasificaci?n',
   'catEditor.title':            'Categorías',
   'catEditor.newBtn':           '+ Nueva categoría',
   'catEditor.newTitle':         'Nueva categoría',
@@ -311,7 +324,8 @@ const en: Dict = {
   'topBar.newStatement':  '+ New statement',
 
   // ── Welcome screen ───────────────────────────────────────────────────────────
-  'welcome.title':    'Welcome to Bank Analyzer',
+  'dashboard.overviewHint': 'Financial overview of the selected statement',
+  'welcome.title':    'Welcome to CARDINAL',
   'welcome.subtitle': 'Upload your bank statement to get started',
   'welcome.button':   '+ Upload PDF Statement',
 
@@ -334,6 +348,7 @@ const en: Dict = {
   'cards.minPaymentLabel':   'Minimum payment',
   'cards.prevBalance':       'Previous balance',
   'cards.finalBalance':      'Final balance',
+  'cards.variation': 'Balance change',
 
   // ── TrendsView ───────────────────────────────────────────────────────────────
   'trends.title':            '📈 Spending Trends',
@@ -483,6 +498,7 @@ const en: Dict = {
   'mesAMes.beforeDate':  'before {date}',
 
   // ── Movements table ───────────────────────────────────────────────────────────
+  'movements.sortAmount':   'Sort by amount',
   'movements.search':       '🔍  Search transactions...',
   'movements.category':     'Category',
   'movements.clear':        'Clear',
@@ -521,6 +537,7 @@ const en: Dict = {
   'creditCard.today':               'Today!',
   'creditCard.minPayment':          'Minimum: {amount}',
   'creditCard.creditLimit':         'Available credit',
+  'creditCard.unknownLimit':        'Unavailable',
   'creditCard.usedPct':             '{pct}% used · total {total}',
   'creditCard.spendByMonth':        'Spending by month',
   'creditCard.colMonth':            'Month',
@@ -540,6 +557,8 @@ const en: Dict = {
   'mesAMes.ingresos':               'Income',
   'mesAMes.egresos':                'Expenses',
   'mesAMes.patrimonio':             'Net worth',
+  'mesAMes.ownMoney': 'Own funds',
+  'mesAMes.netUnknown': 'Debt unverified',
 
   // ── TopBar ────────────────────────────────────────────────────────────────────
   'topBar.updateTooltip': 'Restart to install update',
@@ -553,6 +572,13 @@ const en: Dict = {
   'app.helpTooltip': 'Open help section',
 
   // ── Category editor ───────────────────────────────────────────────────────────
+  'catEditor.reclassifyBtn': 'Reclassify',
+  'catEditor.reviewTitle': 'Reclassification preview',
+  'catEditor.reviewCount': '{n} transactions can be updated using the saved keywords.',
+  'catEditor.includeManual': 'Include manual assignments',
+  'catEditor.matchedKeyword': 'Matching keyword',
+  'catEditor.manualLabel': 'Manual assignment',
+  'catEditor.applyReview': 'Apply reclassification',
   'catEditor.title':            'Categories',
   'catEditor.newBtn':           '+ New category',
   'catEditor.newTitle':         'New category',

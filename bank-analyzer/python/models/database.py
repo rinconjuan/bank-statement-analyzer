@@ -56,8 +56,9 @@ class Month(Base):
     # Credit card extended fields
     fecha_corte = Column(String, nullable=True)
     fecha_limite_pago = Column(String, nullable=True)
-    cupo_total = Column(Float, default=0.0)
-    cupo_disponible = Column(Float, default=0.0)
+    cupo_total = Column(Float, nullable=True)
+    cupo_disponible = Column(Float, nullable=True)
+    cupo_disponible_verificado = Column(Integer, default=0)
     consumos_periodo = Column(Float, default=0.0)
     # Davivienda balance fields
     saldo_anterior = Column(Float, nullable=True)
@@ -293,6 +294,17 @@ def init_db():
                 db.commit()
             except Exception:
                 db.rollback()
+
+        # Old imports used zero for missing limits. Preserve positive values and
+        # mark legacy zeros unknown once, when this column is first added.
+        try:
+            db.execute(text("ALTER TABLE months ADD COLUMN cupo_disponible_verificado INTEGER DEFAULT 0"))
+            db.execute(text("UPDATE months SET cupo_disponible_verificado = 1 WHERE cupo_disponible > 0"))
+            db.execute(text("UPDATE months SET cupo_disponible = NULL WHERE cupo_disponible = 0"))
+            db.execute(text("UPDATE months SET cupo_total = NULL WHERE cupo_total = 0"))
+            db.commit()
+        except Exception:
+            db.rollback()
 
         # Add Davivienda balance columns to months
         for col_ddl in (

@@ -18,7 +18,7 @@ try {
     if ([IO.Path]::GetFileName($name) -ne $name) { throw 'Invalid installer path' }
     $installer = Join-Path $output $name
     if (!(Test-Path -LiteralPath $installer)) {
-        $localName = "Bank Analyzer Setup $version.exe"
+        $localName = "CARDINAL Setup $version.exe"
         $installer = Join-Path $output $localName
     }
     $blockmap = "$installer.blockmap"

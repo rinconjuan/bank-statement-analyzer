@@ -415,11 +415,10 @@ def get_monthly_summary(
         # Patrimonio Davivienda is simply the total account balance.
         patrimonio_davivienda = savings_month.nuevo_saldo or 0.0
 
-    deuda_falabella = 0.0
-    if credit_month:
-        deuda_falabella = (credit_month.cupo_total or 0.0) - (credit_month.cupo_disponible or 0.0)
-
-    patrimonio_neto = patrimonio_davivienda - deuda_falabella
+    # Credit limits and billed payments do not establish the outstanding debt.
+    # A missing credit statement may also leave the balance unknown.
+    has_recorded_credit = db.query(Month.id).filter(Month.statement_type == 'tarjeta_credito').first() is not None
+    patrimonio_neto = None if has_recorded_credit else patrimonio_davivienda
 
     # ── Month status ──────────────────────────────────────────────────────
     month_status = _determine_month_status(

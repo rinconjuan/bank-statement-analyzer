@@ -105,8 +105,8 @@ class MonthWithStats(Month):
     total_payment: float | None = None
     fecha_corte: str | None = None
     fecha_limite_pago: str | None = None
-    cupo_total: float = 0.0
-    cupo_disponible: float = 0.0
+    cupo_total: float | None = None
+    cupo_disponible: float | None = None
     consumos_periodo: float = 0.0
     # Davivienda balance fields
     saldo_anterior: float | None = None
@@ -164,8 +164,8 @@ class CreditSummary(BaseModel):
     pago_minimo: float = 0.0
     pago_total: float = 0.0
     fecha_limite: str | None = None
-    cupo_total: float = 0.0
-    cupo_disponible: float = 0.0
+    cupo_total: float | None = None
+    cupo_disponible: float | None = None
     consumos_por_mes: list[CreditSummaryMonth] = []
     total_consumos_nuevos: float = 0.0
     total_diferidos: float = 0.0
@@ -299,7 +299,7 @@ class MonthlySummary(BaseModel):
     has_savings: bool = False
     has_credit: bool = False
     patrimonio_davivienda: float = 0.0
-    patrimonio_neto: float = 0.0
+    patrimonio_neto: float | None = None
     # Detailed expense breakdown for QUÉ SALIÓ section
     expense_breakdown: list[ExpenseBreakdownItem] = []
     # Confirmation of next Falabella payment (for CERRADO months)

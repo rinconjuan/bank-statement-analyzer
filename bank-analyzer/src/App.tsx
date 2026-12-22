@@ -1,4 +1,5 @@
-import { useState, useCallback, useMemo } from 'react'
+import cardinalMark from '../assets/cardinal.svg'
+import { useState, useCallback, useMemo, useEffect } from 'react'
 import { Sidebar } from './components/layout/Sidebar'
 import { TopBar } from './components/layout/TopBar'
 import { SummaryCards } from './components/dashboard/SummaryCards'
@@ -26,7 +27,19 @@ export default function App() {
   const { months, refresh: refreshMonths, remove: removeMonth } = useMonths()
   const { categories, create: createCategory, update: updateCategory, remove: removeCategory } = useCategories()
 
-  const { summary } = useMovements({ month_id: activeMonthId ?? undefined })
+  const { summary, refresh: refreshMovements } = useMovements({ month_id: activeMonthId ?? undefined })
+  useEffect(() => {
+    const refresh = () => { void refreshMonths(); void refreshMovements() }
+    window.addEventListener('transactions-reclassified', refresh)
+    return () => window.removeEventListener('transactions-reclassified', refresh)
+  }, [refreshMonths, refreshMovements])
+
+  useEffect(() => {
+    if (activeMonthId === null && months.length > 0) {
+      const latest = [...months].sort((a, b) => b.year - a.year || b.month - a.month || b.id - a.id)[0]
+      setActiveMonthId(latest.id)
+    }
+  }, [months, activeMonthId])
 
   const activeMonth = useMemo(() => months.find((m) => m.id === activeMonthId) ?? null, [months, activeMonthId])
 
@@ -58,7 +71,7 @@ export default function App() {
       <div className="flex flex-col flex-1 overflow-hidden">
         <TopBar activeMonth={activeMonth} onUploadClick={() => setShowUpload(true)} />
 
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="cardinal-content flex-1 overflow-y-auto p-6">
           {activeView === 'settings' ? (
             <SettingsView
               categories={categories}
@@ -72,7 +85,7 @@ export default function App() {
             <TrendsView />
           ) : activeMonthId === null ? (
             <div className="flex flex-col items-center justify-center h-full gap-4">
-              <div className="text-6xl">🏦</div>
+              <img src={cardinalMark} alt="CARDINAL" className="w-24 h-24" />
               <h2 className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {t('welcome.title')}
               </h2>
@@ -89,8 +102,11 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-6 w-full">
-              <div className="flex items-center justify-between">
-                <div />
+              <div className="flex items-center justify-between gap-4">
+                <div className="cardinal-section-heading">
+                  <h2>{t('nav.dashboard')}</h2>
+                  <p>{t('dashboard.overviewHint')}</p>
+                </div>
                 <button
                   onClick={() => setShowHelp(true)}
                   className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-opacity hover:opacity-80"

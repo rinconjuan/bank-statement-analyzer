@@ -18,6 +18,7 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
   const [uploading, setUploading] = useState(false)
   const [preview, setPreview] = useState<UploadResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [bank, setBank] = useState('davivienda')
   const [statementType, setStatementType] = useState('cuenta_ahorro')
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [passwordMode, setPasswordMode] = useState(false)
@@ -29,7 +30,7 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
     setUploading(true)
     setError(null)
     try {
-      const result = await uploadStatement(file, statementType, pwd)
+      const result = await uploadStatement(file, statementType, pwd, false, [], bank)
       setPreview(result)
       setPasswordMode(false)
       setPendingFile(null)
@@ -53,14 +54,14 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
     } finally {
       setUploading(false)
     }
-  }, [statementType, t])
+  }, [statementType, bank, t])
 
   const saveReview = async () => {
     if (!review) return
     setUploading(true)
     setError(null)
     try {
-      const result = await uploadStatement(review.file, statementType, review.pwd, true, review.rows)
+      const result = await uploadStatement(review.file, statementType, review.pwd, true, review.rows, bank)
       setReview(null)
       setPreview(result)
       setPendingFile(null)
@@ -191,6 +192,16 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
           </div>
         ) : !preview ? (
           <>
+            <label className="block text-xs font-medium mb-4">
+              Banco / Bank
+              <select value={bank} onChange={e => setBank(e.target.value)} className="block w-full mt-1 rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
+                <option value="davivienda">Davivienda</option>
+                <option value="bancolombia">Bancolombia</option>
+                <option value="falabella">Falabella</option>
+                <option value="bbva">BBVA</option>
+                <option value="nequi">Nequi</option>
+              </select>
+            </label>
             {/* Statement type selector */}
             <div className="mb-4">
               <div className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>

@@ -19,32 +19,32 @@ interface ThemeColors {
 
 export const THEME_DEFINITIONS: Record<ThemeName, ThemeColors> = {
   dark: {
-    bgPrimary: '#0d0f14',
-    bgSecondary: '#13161e',
-    bgTertiary: '#1a1e29',
-    textPrimary: '#f0f2f7',
-    textSecondary: '#8891a8',
-    textMuted: '#4a5168',
-    accentPrimary: '#4f7fff',
-    accentGreen: '#22c55e',
-    accentRed: '#ef4444',
-    accentAmber: '#f59e0b',
-    border: '#1e2333',
-    borderSubtle: '#252b3d',
+    bgPrimary: '#0e1624',
+    bgSecondary: '#172235',
+    bgTertiary: '#202d43',
+    textPrimary: '#f3f5fa',
+    textSecondary: '#b4c0d3',
+    textMuted: '#8796af',
+    accentPrimary: '#c93650',
+    accentGreen: '#39c995',
+    accentRed: '#ff7280',
+    accentAmber: '#f0b85a',
+    border: '#2b3950',
+    borderSubtle: '#35445d',
   },
   light: {
-    bgPrimary: '#ffffff',
-    bgSecondary: '#f5f5f7',
-    bgTertiary: '#ececf0',
-    textPrimary: '#1d1d1f',
-    textSecondary: '#4a5568',  // was #666666, improved WCAG AA contrast
-    textMuted: '#6b7280',      // was #999999, improved WCAG AA contrast
-    accentPrimary: '#0071e3',
-    accentGreen: '#16a34a',    // was #34c759, darker green for light bg contrast
-    accentRed: '#dc2626',      // was #ff3b30, darker red for light bg contrast
-    accentAmber: '#d97706',    // was #ff9500, darker amber for light bg contrast
-    border: '#d2d2d7',
-    borderSubtle: '#e5e5ea',
+    bgPrimary: '#f2f4f8',
+    bgSecondary: '#ffffff',
+    bgTertiary: '#e8edf4',
+    textPrimary: '#162238',
+    textSecondary: '#47566e',
+    textMuted: '#63718a',
+    accentPrimary: '#b72b43',
+    accentGreen: '#08794f',
+    accentRed: '#c32940',
+    accentAmber: '#946000',
+    border: '#d4dce8',
+    borderSubtle: '#c6d0df',
   },
   ocean: {
     bgPrimary: '#0f1419',
@@ -95,6 +95,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('bank-analyzer-theme', theme)
     const colors = THEME_DEFINITIONS[theme]
     const root = document.documentElement
+    root.dataset.theme = theme
     Object.entries(colors).forEach(([key, value]) => {
       const cssVarName = key.replace(/([A-Z])/g, '-$1').toLowerCase()
       root.style.setProperty(`--${cssVarName}`, value)

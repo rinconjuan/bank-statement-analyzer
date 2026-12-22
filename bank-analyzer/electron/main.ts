@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import * as path from 'path'
+import { mkdirSync } from 'fs'
 import { PythonBridge } from './python-bridge'
 import { registerIpcHandlers } from './ipc-handlers'
 import { setupAutoUpdater } from './updater'
@@ -7,10 +8,17 @@ import { setupAutoUpdater } from './updater'
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
 
+// Keep the existing data directory when the product name changes.
+const userDataPath = path.join(app.getPath('appData'), 'bank-analyzer')
+mkdirSync(userDataPath, { recursive: true })
+app.setPath('userData', userDataPath)
+if (process.platform === 'win32') app.setAppUserModelId('com.bankanalyzer.app')
+
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
 
 async function createWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
+    icon: path.join(__dirname, process.platform === 'win32' ? '../assets/cardinal.ico' : '../assets/cardinal.png'),
     width: 1400,
     height: 900,
     minWidth: 1000,
@@ -31,7 +39,7 @@ async function createWindow(): Promise<void> {
 
   try {
     // Pass userData so the DB is stored in a persistent location that survives
-    // app updates and reinstalls (e.g. %APPDATA%/Bank Analyzer/ on Windows).
+    // app updates and reinstalls (e.g. %APPDATA%/bank-analyzer/ on Windows).
     port = await pythonBridge.start(app.getPath('userData'))
     console.log(`Python backend ready on port ${port}`)
   } catch (err) {
