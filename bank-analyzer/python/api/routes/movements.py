@@ -13,6 +13,7 @@ from models.schemas import (
 )
 from core.categorizer import save_user_rule, normalized_description
 from core.constants import INTERNAL_MOVEMENT_KEYWORDS
+from core.financial_movements import internal, purchase_month, spending_purchases
 
 router = APIRouter()
 
@@ -76,7 +77,7 @@ def get_movements(
         q = q.filter(Movement.type == movement_type)
     if search:
         q = q.filter(Movement.description.ilike(f'%{search}%'))
-    return q.order_by(Movement.date.desc()).offset(skip).limit(limit).all()
+    return q.order_by(Movement.date.desc(), Movement.id.desc()).offset(skip).limit(limit).all()
 
 
 @router.put('/{movement_id}', response_model=MovementSchema)
@@ -191,14 +192,11 @@ def get_calendar_months(db: Session = Depends(get_db)):
 
 @router.get('/trends/category-detail')
 def category_trend_detail(category_id: Optional[int] = Query(None), db: Session = Depends(get_db)):
-    """Return the same statement-month expense records used by category trends."""
-    query = db.query(Movement, Month).join(Month, Movement.month_id == Month.id).filter(
-        Movement.type == 'Egreso', Movement.category_id == category_id
-    )
-    rows = query.order_by(Month.year, Month.month, Movement.date, Movement.id).all()
+    """Return the same purchase-date records used by category trends."""
+    rows = spending_purchases(db.query(Movement, Month).join(Month, Movement.month_id == Month.id).all())
     return [
         {
-            'month': f'{month.year:04d}-{month.month:02d}',
+            'month': purchase_month(movement),
             'id': movement.id,
             'date': movement.date,
             'description': movement.description,
@@ -207,6 +205,7 @@ def category_trend_detail(category_id: Optional[int] = Query(None), db: Session 
             'statement_type': month.statement_type,
         }
         for movement, month in rows
+        if movement.category_id == category_id
     ]
 
 
@@ -229,40 +228,37 @@ def get_trends(db: Session = Depends(get_db)):
     def _month_key(m: Month) -> str:
         return f'{m.year}-{m.month:02d}'
 
-    # ── 1. Monthly totals ──────────────────────────────────────────────────
-    monthly_totals_map: dict[str, MonthlyTotal] = {}
+    rows = db.query(Movement, Month).join(Month, Movement.month_id == Month.id).all()
+    purchases = list(spending_purchases(rows))
+    totals_by_date = defaultdict(lambda: {'income': 0.0, 'expenses': 0.0})
     for m in all_months:
-        key = _month_key(m)
-        movs = db.query(Movement).filter(Movement.month_id == m.id).all()
-        expenses = sum(mv.amount for mv in movs if mv.type == 'Egreso')
-        income = sum(mv.amount for mv in movs if mv.type == 'Ingreso')
-        monthly_totals_map[key] = MonthlyTotal(
-            month=key,
-            label=_ym_to_label(key),
-            total_expenses=expenses,
-            total_income=income,
-            statement_type=m.statement_type or 'cuenta_ahorro',
-        )
-    monthly_totals = list(monthly_totals_map.values())
+        totals_by_date[_month_key(m)]
+    for movement, statement in rows:
+        key = purchase_month(movement)
+        if key and statement.statement_type == 'cuenta_ahorro' and movement.type == 'Ingreso' and not internal(movement.description):
+            totals_by_date[key]['income'] += movement.amount
+    for movement, _ in purchases:
+        totals_by_date[purchase_month(movement)]['expenses'] += movement.amount
+    monthly_totals = [
+        MonthlyTotal(month=key, label=_ym_to_label(key), total_expenses=round(values['expenses'], 2),
+                     total_income=round(values['income'], 2), statement_type='consolidado')
+        for key, values in sorted(totals_by_date.items())
+    ]
 
     # ── 2. Category trends ─────────────────────────────────────────────────
     # For each (month, category) pair, accumulate expenses
     cat_month_totals: dict = defaultdict(lambda: defaultdict(float))
     cat_meta: dict = {}
 
-    for m in all_months:
-        key = _month_key(m)
-        movs = db.query(Movement).filter(Movement.month_id == m.id).all()
-        for mv in movs:
-            if mv.type != 'Egreso':
-                continue
-            cat_id = mv.category_id
-            cat_month_totals[cat_id][key] += mv.amount
-            if cat_id not in cat_meta and mv.category:
-                cat_meta[cat_id] = mv.category
+    for mv, _ in purchases:
+        key = purchase_month(mv)
+        cat_id = mv.category_id
+        cat_month_totals[cat_id][key] += mv.amount
+        if cat_id not in cat_meta and mv.category:
+            cat_meta[cat_id] = mv.category
 
     # Build sorted list of all month keys present in data
-    all_month_keys = sorted({k for cat_data in cat_month_totals.values() for k in cat_data.keys()})
+    all_month_keys = sorted(totals_by_date)
 
     category_trends: list[CategoryTrend] = []
     for cat_id, month_data in cat_month_totals.items():
@@ -273,11 +269,14 @@ def get_trends(db: Session = Depends(get_db)):
         totals = [p.total for p in points if p.total > 0]
         avg_monthly = sum(totals) / len(totals) if totals else 0.0
 
-        # Trend: compare last period vs first period
-        first = next((p.total for p in points if p.total > 0), 0.0)
-        last = next((p.total for p in reversed(points) if p.total > 0), 0.0)
-        if first == 0:
+        # Compare adjacent available calendar months to reveal recent changes.
+        first = points[-2].total if len(points) > 1 else 0.0
+        last = points[-1].total if points else 0.0
+        if first == 0 and last > 0:
             trend = 'new'
+            change_pct = 0.0
+        elif first == 0:
+            trend = 'stable'
             change_pct = 0.0
         else:
             change_pct = round((last - first) / first * 100, 1)
@@ -300,31 +299,24 @@ def get_trends(db: Session = Depends(get_db)):
             avg_monthly=avg_monthly,
         ))
 
-    # Sort by total spend descending, take top 10
+    # Include every category so a newly rising small category remains visible.
     category_trends.sort(key=lambda c: c.avg_monthly, reverse=True)
-    category_trends = category_trends[:10]
 
     # ── 3. Recurring charges ───────────────────────────────────────────────
     # Group expenses by a normalised description key across different statement months
     desc_occurrences: dict[str, list] = defaultdict(list)
 
-    for m in all_months:
-        month_key = _month_key(m)
-        movs = db.query(Movement).filter(Movement.month_id == m.id).all()
-        for mv in movs:
-            if mv.type != 'Egreso':
-                continue
-            # Normalise: first 30 chars, uppercase, strip numbers
-            import re
-            normalised = re.sub(r'\d', '', mv.description[:30].upper()).strip()
-            if len(normalised) < 4:
-                continue
-            desc_occurrences[normalised].append({
-                'raw_desc': mv.description,
-                'month': month_key,
-                'date': mv.date,
-                'amount': mv.amount,
-            })
+    import re
+    for mv, _ in purchases:
+        normalised = re.sub(r'\d', '', mv.description[:30].upper()).strip()
+        if len(normalised) < 4:
+            continue
+        desc_occurrences[normalised].append({
+            'raw_desc': mv.description,
+            'month': purchase_month(mv),
+            'date': mv.date,
+            'amount': mv.amount,
+        })
 
     recurring_charges: list[RecurringCharge] = []
     for norm_desc, occ_list in desc_occurrences.items():

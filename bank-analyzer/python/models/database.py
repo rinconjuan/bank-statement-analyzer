@@ -27,6 +27,19 @@ class Category(Base):
     movements = relationship('Movement', back_populates='category')
 
 
+class MonthlyBudget(Base):
+    __tablename__ = 'monthly_budgets'
+    period = Column(String, primary_key=True)
+    salary = Column(Float, nullable=True)
+
+
+class BudgetLimit(Base):
+    __tablename__ = 'budget_limits'
+    period = Column(String, primary_key=True)
+    category_id = Column(Integer, ForeignKey('categories.id', ondelete='CASCADE'), primary_key=True)
+    amount = Column(Float, nullable=False)
+
+
 class UserCategoryRule(Base):
     """Stores manual category assignments to improve future auto-categorization."""
     __tablename__ = 'user_category_rules'
@@ -77,6 +90,7 @@ class Movement(Base):
     month_id = Column(Integer, ForeignKey('months.id', ondelete='CASCADE'), nullable=False)
     date = Column(String, nullable=False)
     description = Column(String, nullable=False)
+    bank_reference = Column(String, nullable=True)
     amount = Column(Float, nullable=False)
     type = Column(String, nullable=False)
     category_id = Column(Integer, ForeignKey('categories.id', ondelete='SET NULL'), nullable=True)
@@ -267,6 +281,7 @@ def init_db():
 
         # Add credit-card extended columns to movements
         for col_ddl in (
+            "ALTER TABLE movements ADD COLUMN bank_reference VARCHAR",
             "ALTER TABLE movements ADD COLUMN cuota_mes FLOAT DEFAULT 0.0",
             "ALTER TABLE movements ADD COLUMN valor_pendiente FLOAT DEFAULT 0.0",
             "ALTER TABLE movements ADD COLUMN num_cuotas_actual INTEGER",

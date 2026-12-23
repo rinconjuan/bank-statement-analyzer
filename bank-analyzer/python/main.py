@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 sys.path.insert(0, os.path.dirname(__file__))
 
 from models.database import init_db
-from api.routes import statements, movements, categories, export, summary
+from api.routes import statements, movements, categories, export, summary, budget
 from contextlib import asynccontextmanager
 
 
@@ -33,6 +33,7 @@ app.include_router(movements.router, prefix='/api/v1/movements', tags=['movement
 app.include_router(categories.router, prefix='/api/v1/categories', tags=['categories'])
 app.include_router(export.router, prefix='/api/v1/export', tags=['export'])
 app.include_router(summary.router, prefix='/api/v1/summary', tags=['summary'])
+app.include_router(budget.router, prefix='/api/v1/budget', tags=['budget'])
 
 
 @app.get('/health')

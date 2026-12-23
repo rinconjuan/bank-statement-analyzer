@@ -3,7 +3,7 @@ import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from models.database import get_db, Category, Movement, UserCategoryRule
+from models.database import get_db, Category, Movement, UserCategoryRule, BudgetLimit
 from core.categorizer import category_reclassification_preview
 from models.schemas import Category as CategorySchema, CategoryCreate, CategoryUpdate, CategoryDeleteRequest
 
@@ -114,6 +114,7 @@ def delete_category(
             {Movement.category_id: replacement_id},
             synchronize_session=False
         )
+    db.query(BudgetLimit).filter(BudgetLimit.category_id == category_id).delete(synchronize_session=False)
     db.delete(cat)
     db.commit()
     return {'ok': True}

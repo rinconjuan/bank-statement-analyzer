@@ -48,6 +48,7 @@ export interface Category {
 }
 
 export interface Movement {
+  bank_reference?: string | null
   id: number
   month_id: number
   date: string
@@ -131,6 +132,7 @@ export const deleteMonth = (id: number) => request<{ ok: boolean }>(`/api/v1/sta
 
 // Upload
 export interface ReviewMovement {
+  bank_reference?: string | null
   index: number
   date: string
   description: string
@@ -181,6 +183,16 @@ export const fetchMovements = (params: { month_id?: number; calendar_month?: str
   if (params.skip != null) qs.set('skip', String(params.skip))
   if (params.limit != null) qs.set('limit', String(params.limit))
   return request<Movement[]>(`/api/v1/movements?${qs}`)
+}
+
+export async function fetchAllMovements(params: Parameters<typeof fetchMovements>[0]): Promise<Movement[]> {
+  const result: Movement[] = []
+  const limit = 1000
+  for (let skip = 0; ; skip += limit) {
+    const page = await fetchMovements({ ...params, skip, limit })
+    result.push(...page)
+    if (page.length < limit) return result
+  }
 }
 
 export const updateMovement = (id: number, data: { category_id?: number | null; note?: string | null; apply_to_matching?: boolean }) =>
@@ -352,6 +364,7 @@ export interface SavingsAccountInfo {
 }
 
 export interface BalanceSummary {
+  reconciliation_difference?: number | null
   income: number
   card_payment: number
   other_expenses: number
@@ -369,6 +382,7 @@ export interface ExpenseBreakdownItem {
 }
 
 export interface MonthlySummary {
+  multiple_statements?: boolean
   year: number
   month: number
   month_label: string
@@ -411,6 +425,39 @@ export const fetchMonthlySummary = (year: number, month: number) =>
 
 export const fetchAvailableMonths = () =>
   request<AvailableMonth[]>('/api/v1/summary/available-months')
+
+export interface ReconciliationStatement {
+  id: number
+  year: number
+  month: number
+  bank_name: string | null
+  file_name: string
+  statement_type: string
+  status: 'verified' | 'review' | 'difference'
+  opening: number | null
+  closing: number | null
+  income: number
+  expenses: number
+  difference: number | null
+  movement_count: number
+  total_payment: number | null
+  candidates: { id: number; date: string; description: string; amount: number; bank_reference: string | null; distinct_reference: boolean }[]
+}
+
+export const fetchReconciliation = () => request<ReconciliationStatement[]>('/api/v1/statements/reconciliation')
+
+export interface MonthlyBudget {
+  period: string
+  salary: number | null
+  limits: Record<number, number>
+  spent?: Record<number, number>
+}
+
+export const fetchBudget = (period: string) => request<MonthlyBudget>(`/api/v1/budget/${period}`)
+export const saveBudget = (budget: MonthlyBudget) => request<MonthlyBudget>(`/api/v1/budget/${budget.period}`, {
+  method: 'PUT', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ salary: budget.salary, limits: budget.limits }),
+})
 
 
 export interface ReclassificationRow {

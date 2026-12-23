@@ -15,6 +15,7 @@ from core.constants import (
     FIXED_CHARGE_KEYWORDS, FALABELLA_PAYMENT_KEYWORDS,
     SALARY_KEYWORDS, SALARY_MIN_AMOUNT, INTERNAL_MOVEMENT_KEYWORDS,
 )
+from core.financial_movements import card_payment as is_card_payment
 
 router = APIRouter()
 
@@ -161,9 +162,8 @@ def _find_confirmed_falabella_payment(
         if expected_amount <= 0 or abs(mv.amount - expected_amount) < 10_000:
             return mv.amount, mv.date
 
-    # No close match – still return the largest candidate as a best effort
-    best = max(candidates, key=lambda m: m.amount)
-    return best.amount, best.date
+    # An unmatched payment cannot confirm this statement was paid.
+    return 0.0, None
 
 
 def _determine_month_status(
@@ -219,12 +219,12 @@ def _get_prev_month_data(year: int, month: int, db: Session) -> dict:
         Month.year == prev_year,
         Month.month == prev_month_num,
         Month.statement_type == 'cuenta_ahorro',
-    ).first()
+    ).all()
 
     if not prev_savings:
         return {'prev_total_expenses': None, 'prev_nuevo_saldo': None}
 
-    mv_prev = db.query(Movement).filter(Movement.month_id == prev_savings.id).all()
+    mv_prev = db.query(Movement).filter(Movement.month_id.in_([m.id for m in prev_savings])).all()
     prev_real_expenses = sum(
         mv.amount for mv in mv_prev
         if mv.type == 'Egreso' and not _is_internal_movement(mv.description)
@@ -232,7 +232,8 @@ def _get_prev_month_data(year: int, month: int, db: Session) -> dict:
 
     return {
         'prev_total_expenses': prev_real_expenses,
-        'prev_nuevo_saldo': prev_savings.nuevo_saldo,
+        'prev_nuevo_saldo': (sum(m.nuevo_saldo for m in prev_savings)
+                             if all(m.nuevo_saldo is not None for m in prev_savings) else None),
     }
 
 
@@ -247,8 +248,13 @@ def get_monthly_summary(
     if not months:
         raise HTTPException(404, f'No statements found for {year}/{month:02d}')
 
-    savings_month = next((m for m in months if m.statement_type == 'cuenta_ahorro'), None)
-    credit_month = next((m for m in months if m.statement_type == 'tarjeta_credito'), None)
+    savings_months = [m for m in months if m.statement_type == 'cuenta_ahorro']
+    credit_months = [m for m in months if m.statement_type == 'tarjeta_credito']
+    savings_month = next(iter(savings_months), None)
+    credit_month = next(iter(credit_months), None)
+    def combined_balance(field):
+        values = [getattr(m, field) for m in savings_months]
+        return sum(values) if values and all(v is not None for v in values) else None
 
     month_label = _MONTH_NAMES_ES[month - 1] + f' {year}'
 
@@ -261,7 +267,7 @@ def get_monthly_summary(
     expense_breakdown: list[ExpenseBreakdownItem] = []
 
     if savings_month:
-        mv_savings = db.query(Movement).filter(Movement.month_id == savings_month.id).all()
+        mv_savings = db.query(Movement).filter(Movement.month_id.in_([m.id for m in savings_months])).all()
         mv_savings_sorted = sorted(mv_savings, key=lambda m: _date_sort_key(m.date))
 
         # Detect salary
@@ -313,7 +319,7 @@ def get_monthly_summary(
         for mv in mv_savings_sorted:
             if mv.type != 'Egreso' or _is_internal_movement(mv.description):
                 continue
-            key = _classify_expense(mv.description)
+            key = 'falabella' if is_card_payment(mv.description) else _classify_expense(mv.description)
             if key not in group_totals:
                 group_totals[key] = {'amount': 0.0, 'count': 0}
             group_totals[key]['amount'] += mv.amount
@@ -348,17 +354,16 @@ def get_monthly_summary(
                 count=totals['count'],
             ))
 
-        # Opening / closing balance approximation from cumulative amounts
-        opening_balance = 0.0
-        closing_balance = 0.0
+        opening_balance = combined_balance('saldo_anterior')
+        closing_balance = combined_balance('nuevo_saldo')
 
         savings_info = SavingsAccountInfo(
-            opening_balance=opening_balance,
-            closing_balance=closing_balance,
+            opening_balance=opening_balance if opening_balance is not None else 0.0,
+            closing_balance=closing_balance if closing_balance is not None else 0.0,
             other_expenses=other_expenses_savings,
-            saldo_anterior=savings_month.saldo_anterior or 0.0,
-            nuevo_saldo=savings_month.nuevo_saldo or 0.0,
-            saldo_bolsillo=savings_month.saldo_bolsillo or 0.0,
+            saldo_anterior=opening_balance or 0.0,
+            nuevo_saldo=closing_balance or 0.0,
+            saldo_bolsillo=combined_balance('saldo_bolsillo') or 0.0,
             ahorro_mes=ahorro_mes,
         )
 
@@ -366,7 +371,7 @@ def get_monthly_summary(
     credit_info: CreditCardSummaryInfo | None = None
 
     if credit_month:
-        mv_credit = db.query(Movement).filter(Movement.month_id == credit_month.id).all()
+        mv_credit = db.query(Movement).filter(Movement.month_id.in_([m.id for m in credit_months])).all()
 
         # Collect all payment movements
         pagos = sorted(
@@ -401,8 +406,8 @@ def get_monthly_summary(
             payment_date_end=payment_date_end,
             payment_count=payment_count,
             consumos_periodo=consumos_nuevos,
-            next_payment_total=credit_month.total_payment or 0.0,
-            next_payment_min=credit_month.min_payment or 0.0,
+            next_payment_total=sum(m.total_payment or 0.0 for m in credit_months) if all(m.total_payment is not None for m in credit_months) else 0.0,
+            next_payment_min=sum(m.min_payment or 0.0 for m in credit_months) if all(m.min_payment is not None for m in credit_months) else 0.0,
             next_payment_date=credit_month.fecha_limite_pago,
             payment_confirmed=payment_confirmed,
         )
@@ -413,7 +418,7 @@ def get_monthly_summary(
         # saldo_bolsillo is already included within nuevo_saldo — they are the
         # same money viewed from two angles (total balance vs pocket sub-balance).
         # Patrimonio Davivienda is simply the total account balance.
-        patrimonio_davivienda = savings_month.nuevo_saldo or 0.0
+        patrimonio_davivienda = combined_balance('nuevo_saldo') or 0.0
 
     # Credit limits and billed payments do not establish the outstanding debt.
     # A missing credit statement may also leave the balance unknown.
@@ -433,7 +438,7 @@ def get_monthly_summary(
     next_payment_confirmation_date: str | None = None
     next_payment_confirmation_amount = 0.0
 
-    if credit_info and credit_info.next_payment_total > 0 and month_status == 'CERRADO':
+    if credit_info and len(credit_months) == 1 and len(savings_months) <= 1 and credit_info.next_payment_total > 0 and month_status == 'CERRADO':
         conf_amount, conf_date = _find_confirmed_falabella_payment(
             year, month, credit_info.next_payment_total, db,
         )
@@ -447,11 +452,18 @@ def get_monthly_summary(
     ahorro_real: float | None = None
 
     if savings_info or credit_info:
-        card_payment = credit_info.payment_made if credit_info else falabella_payment_amount
+        # Savings debits are the cash outflow for this calendar month.
+        # Payments printed on a credit statement may predate this month.
+        card_payment = falabella_payment_amount
         other_exp = savings_info.other_expenses if savings_info else 0.0
         diff = total_income - card_payment - other_exp
         bal_change = savings_info.closing_balance - savings_info.opening_balance if savings_info else 0.0
-        matches = savings_info is not None and abs(diff - bal_change) < 100.0
+        matches = (
+            savings_month is not None
+            and opening_balance is not None
+            and closing_balance is not None
+            and abs(diff - bal_change) <= 0.02
+        )
 
         balance_info = BalanceSummary(
             income=total_income,
@@ -460,6 +472,11 @@ def get_monthly_summary(
             difference=diff,
             matches_statement=matches,
             balance_change=bal_change,
+            reconciliation_difference=(
+                round(diff - bal_change, 2)
+                if savings_month and opening_balance is not None
+                and closing_balance is not None else None
+            ),
         )
 
         # Ahorro real = diferencia - confirmed next Falabella payment (CERRADO only)
@@ -500,6 +517,10 @@ def get_monthly_summary(
         ),
         # Previous-month data for semaphore indicators
         **_get_prev_month_data(year, month, db),
+        multiple_statements=(
+            sum(m.statement_type == 'cuenta_ahorro' for m in months) > 1
+            or sum(m.statement_type == 'tarjeta_credito' for m in months) > 1
+        ),
     )
 
 

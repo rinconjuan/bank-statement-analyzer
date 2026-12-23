@@ -13,7 +13,8 @@ export function calendarPurchases(movements: Movement[]): { movement: Movement; 
     const name = movement.description.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ')
     const key = JSON.stringify([movement.date, name, movement.amount, movement.type, movement.num_cuotas_total])
     const candidates = byKey.get(key) ?? []
-    const group = candidates.find(item => !item.statements.has(movement.month_id))
+    const group = candidates.find(item => !item.statements.has(movement.month_id) &&
+      (!movement.bank_reference || !item.movement.bank_reference || movement.bank_reference === item.movement.bank_reference))
     if (group) {
       group.records++
       group.members.push(movement)

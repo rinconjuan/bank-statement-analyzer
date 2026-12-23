@@ -91,6 +91,9 @@ export function CategoryChart({ summary }: CategoryChartProps) {
     >
       <div className="mb-4">
         <h3 className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>{t('chart.expByCategory')}</h3>
+        <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+          {lang === 'es' ? 'Valor completo de los movimientos del extracto seleccionado.' : 'Full transaction amounts in the selected statement.'}
+        </p>
       </div>
 
       {data.length === 0 ? (

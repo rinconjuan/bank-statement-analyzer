@@ -13,6 +13,8 @@ const icons = {
   download: <><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></>,
   globe: <><circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9-9c-5 5-5 13 0 18m0-18c5 5 5 13 0 18"/></>,
   report: <><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7"/></>,
+  reconcile: <><path d="M8 4H5v17h14V4h-3M9 3h6v4H9zM8 14l3 3 5-6"/></>,
+  budget: <><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 10h18m-5 5h2"/></>,
   sheet: <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16m-8-6v12"/></>,
   plus: <><path d="M12 5v14M5 12h14"/></>,
 }

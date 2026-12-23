@@ -6,6 +6,8 @@ type Dict = Record<string, string>
 const es: Dict = {
   // ── Navigation ──────────────────────────────────────────────────────────────
   'nav.dashboard':   'Resumen',
+  'nav.reconciliation': 'Conciliación',
+  'nav.budget': 'Presupuesto',
   'nav.mesAMes':     'Mes a Mes',
   'nav.tendencias':  'Tendencias',
   'nav.categorias':  'Categorías',
@@ -307,6 +309,8 @@ const es: Dict = {
 const en: Dict = {
   // ── Navigation ──────────────────────────────────────────────────────────────
   'nav.dashboard':   'Overview',
+  'nav.reconciliation': 'Reconciliation',
+  'nav.budget': 'Budget',
   'nav.mesAMes':     'Month by Month',
   'nav.tendencias':  'Trends',
   'nav.categorias':  'Categories',

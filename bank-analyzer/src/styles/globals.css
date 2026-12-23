@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+.cardinal-value-tabs { display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--bg-primary); border: 1px solid var(--border); }
+.cardinal-value-tabs button { flex: 1; padding: 6px 3px; border-radius: 6px; color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
+.cardinal-value-tabs button[aria-pressed='true'] { background: var(--accent-primary); color: white; font-weight: 600; }
+:root[data-theme='ocean'] .cardinal-value-tabs button[aria-pressed='true'] { color: #10212b; }
+.cardinal-value-hint { color: var(--text-muted); font-size: 11px; line-height: 1.4; margin: 7px 0 10px; }
+
 .cardinal-recurring-history { padding: 12px 14px; background: var(--bg-secondary); }
 .cardinal-recurring-heading, .cardinal-recurring-entry {
   display: grid;

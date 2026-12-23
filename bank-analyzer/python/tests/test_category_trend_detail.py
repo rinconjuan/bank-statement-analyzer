@@ -7,7 +7,7 @@ from models.database import Base, Category, Month, Movement
 
 
 class CategoryTrendDetailTests(unittest.TestCase):
-    def test_returns_only_selected_expenses_by_statement_month(self):
+    def test_returns_only_selected_expenses_by_purchase_month(self):
         engine = create_engine('sqlite:///:memory:')
         Base.metadata.create_all(engine)
         with Session(engine) as db:
@@ -25,6 +25,6 @@ class CategoryTrendDetailTests(unittest.TestCase):
             db.commit()
             rows = category_trend_detail(category.id, db)
             self.assertEqual(len(rows), 1)
-            self.assertEqual((rows[0]['month'], rows[0]['amount'], rows[0]['cuota_mes']), ('2026-11', 100, 25))
+            self.assertEqual((rows[0]['month'], rows[0]['amount'], rows[0]['cuota_mes']), ('2026-10', 100, 25))
             self.assertEqual(category_trend_detail(None, db)[0]['description'], 'Otro')
         engine.dispose()

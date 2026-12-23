@@ -140,6 +140,9 @@ export function UploadZone({ onUploaded, onCancel }: UploadZoneProps) {
                       </button>
                     </div>
                   </div>
+                  {row.bank_reference && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {lang === 'es' ? 'Referencia bancaria' : 'Bank reference'} · {row.bank_reference}
+                  </p>}
                   <label className="cardinal-review-field">
                     {lang === 'es' ? 'Descripción' : 'Description'}
                     <input disabled={!!row.remove} value={row.description} onChange={e => editReview(row.index, { description: e.target.value })} />

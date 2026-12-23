@@ -12,6 +12,7 @@ from models.schemas import (
 )
 from core.pdf_parser import parse_pdf, PDFPasswordRequiredError
 from core.statement_validation import validate_statement, duplicate_indices
+from core.reconciliation import reconcile_statement
 from core.categorizer import auto_categorize_movements
 from core.constants import FIXED_CHARGE_KEYWORDS, INTERNAL_MOVEMENT_KEYWORDS
 
@@ -112,7 +113,8 @@ async def upload_statement(
     warnings = validate_statement(movements_data, pdf_meta)
     if warnings and not confirm_warnings:
         rows = [dict(index=i, date=movements_data[i]['date'], description=movements_data[i]['description'],
-                     amount=movements_data[i]['amount'], type=movements_data[i]['type']) for i in sorted(duplicates)]
+                     amount=movements_data[i]['amount'], type=movements_data[i]['type'],
+                     bank_reference=movements_data[i].get('bank_reference')) for i in sorted(duplicates)]
         raise HTTPException(409, detail={'code': 'PDF_REVIEW_REQUIRED', 'warnings': warnings, 'duplicates': rows})
 
     # Determine year/month:
@@ -184,6 +186,7 @@ async def upload_statement(
             date=m_data['date'],
             description=m_data['description'],
             amount=m_data['amount'],
+            bank_reference=m_data.get('bank_reference'),
             type=m_data['type'],
             cuota_mes=m_data.get('cuota_mes', 0.0),
             valor_pendiente=m_data.get('valor_pendiente', 0.0),
@@ -209,6 +212,16 @@ async def upload_statement(
         movements_count=len(movements_data),
         preview=[MovementSchema.model_validate(m) for m in preview_mvs]
     )
+
+
+@router.get('/reconciliation')
+def get_reconciliation(db: Session = Depends(get_db)):
+    """Inspect stored statements without changing any movements."""
+    months = db.query(Month).order_by(Month.year.desc(), Month.month.desc(), Month.id.desc()).all()
+    return [
+        reconcile_statement(month, db.query(Movement).filter(Movement.month_id == month.id).all())
+        for month in months
+    ]
 
 
 @router.get('/months', response_model=list[MonthWithStats])

@@ -326,6 +326,11 @@ export function TrendsView() {
         </div>
       </div>
 
+      <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+        {lang === 'es'
+          ? 'Gastos por fecha de compra, sin pagos de tarjeta ni traslados internos. Las categorías comparan los dos últimos meses disponibles; un mes parcial puede cambiar la tendencia.'
+          : 'Spending follows purchase dates, excluding card repayments and internal transfers. Categories compare the last two available months; partial months can affect trends.'}
+      </p>
       {/* ── Row 2: Savings + Spending side by side ── */}
       <div className="grid gap-5" style={{ gridTemplateColumns: report.savings_trend.length >= 1 && barData.length >= 3 ? '1fr 1fr' : '1fr' }}>
       {report.savings_trend.length >= 1 && (() => {

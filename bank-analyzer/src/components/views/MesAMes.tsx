@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  fetchCalendarMonths, fetchMovements, fetchMonths, fetchMonthlySummary,
-  Movement, Category, MonthWithStats, MonthlySummary,
+  fetchCalendarMonths, fetchAllMovements, fetchMonths, fetchMonthlySummary, fetchBudget,
+  Movement, Category, MonthWithStats, MonthlySummary, MonthlyBudget,
 } from '../../services/api'
 import { MovementsTable } from '../movements/MovementsTable'
 import { HelpModal } from '../help/HelpModal'
@@ -437,6 +437,7 @@ export function MesAMes({ categories }: MesAMesProps) {
   const [movements, setMovements] = useState<Movement[]>([])
   const [allMonths, setAllMonths] = useState<MonthWithStats[]>([])
   const [summary, setSummary] = useState<MonthlySummary | null>(null)
+  const [budget, setBudget] = useState<MonthlyBudget | null>(null)
   const [loadingMovements, setLoadingMovements] = useState(false)
   const [loadingSummary, setLoadingSummary] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
@@ -541,10 +542,12 @@ export function MesAMes({ categories }: MesAMesProps) {
 
     setLoadingMovements(true)
     setLoadingSummary(true)
+    setBudget(null)
+    fetchBudget(ym).then(setBudget).catch(() => setBudget(null))
 
     setStatementFilter('all')
 
-    fetchMovements({ calendar_month: ym })
+    fetchAllMovements({ calendar_month: ym })
       .then(setMovements)
       .catch(() => setMovements([]))
       .finally(() => setLoadingMovements(false))
@@ -561,7 +564,7 @@ export function MesAMes({ categories }: MesAMesProps) {
   const handleFiltersChange = useCallback((f: { category_id?: number; type?: string; search?: string }) => {
     if (!selected) return
     setLoadingMovements(true)
-    fetchMovements({ calendar_month: selected, ...f })
+    fetchAllMovements({ calendar_month: selected, ...f })
       .then(setMovements)
       .catch(() => setMovements([]))
       .finally(() => setLoadingMovements(false))
@@ -693,6 +696,48 @@ export function MesAMes({ categories }: MesAMesProps) {
             </div>
             {/* Semaphore indicators below the title */}
             {summary && <SemaphorePanel summary={summary} />}
+            {summary?.credit_card && <div className="rounded-xl p-3 mb-4 text-sm" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div style={{ color: 'var(--text-secondary)' }}>{lang === 'es' ? 'Cuotas y cargos del extracto' : 'Statement installments and charges'}</div>
+                  <strong>{fmt(summary.credit_card.consumos_periodo)}</strong>
+                </div>
+                <div>
+                  <div style={{ color: 'var(--text-secondary)' }}>{lang === 'es' ? 'Pago total del extracto' : 'Statement total due'}</div>
+                  <strong>{summary.credit_card.next_payment_total > 0 ? fmt(summary.credit_card.next_payment_total) : (lang === 'es' ? 'Sin dato' : 'Unknown')}</strong>
+                </div>
+              </div>
+              <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
+                {lang === 'es' ? 'Las compras por fecha se consultan en la tabla. El pago total puede incluir intereses, saldos y otros cargos.' : 'Purchase dates are shown in the table. Total due can include interest, balances and other charges.'}
+              </p>
+            </div>}
+            {summary?.balance && summary.has_savings && (
+              <div className="rounded-xl p-3 mb-4 text-sm" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+                <div style={{ color: 'var(--text-secondary)' }}>
+                  {lang === 'es' ? 'Ingresos destinados a pagar la tarjeta' : 'Income spent on card payments'}
+                </div>
+                <strong style={{ color: 'var(--accent-primary)' }}>
+                  {fmt(summary.balance.card_payment)} · {summary.total_income > 0
+                    ? `${(summary.balance.card_payment / summary.total_income * 100).toFixed(1)}%`
+                    : '—'}
+                </strong>
+                <div className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                  {lang === 'es' ? 'Débitos de tarjeta identificados en la cuenta de ahorros.' : 'Card debits identified in the savings account.'}
+                </div>
+                {summary.balance.reconciliation_difference == null ? (
+                  <p role="status" className="mt-2" style={{ color: '#d97706' }}>
+                    {lang === 'es' ? 'No se pudo verificar el saldo del extracto.' : 'Statement balance could not be verified.'}
+                  </p>
+                ) : !summary.balance.matches_statement && (
+                  <p role="alert" className="mt-2" style={{ color: '#d97706' }}>
+                    {lang === 'es' ? 'El balance no concilia con el extracto. Diferencia' : 'Balance does not reconcile with the statement. Difference'} {fmt(Math.abs(summary.balance.reconciliation_difference))}.
+                  </p>
+                )}
+                {summary.multiple_statements && <p role="alert" className="mt-2" style={{ color: '#d97706' }}>
+                  {lang === 'es' ? 'Hay varios extractos del mismo tipo. Se suman sus valores. Comprueba que no hayas cargado el mismo extracto dos veces.' : 'Multiple statements of the same type are combined. Check that no statement was uploaded twice.'}
+                </p>}
+              </div>
+            )}
 
             {/* Balance section */}
             {loadingSummary ? (
@@ -764,6 +809,7 @@ export function MesAMes({ categories }: MesAMesProps) {
               key={`${selected}-${statementFilter}`}
               movements={filteredMovements}
               categories={categories}
+              budget={budget?.period === selected ? budget : null}
               statementLabels={Object.fromEntries(allMonths.map(m => [m.id, `${MONTH_NAMES[m.month - 1]} ${m.year} · ${m.bank_name ?? ''}`]))}
               onFiltersChange={handleFiltersChange}
               onRefresh={() => loadData(selected)}

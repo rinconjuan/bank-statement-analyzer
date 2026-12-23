@@ -67,8 +67,8 @@ export function CategoryComparisonModal({ category, onClose }: { category: Categ
         </div>
       </div>
       <p className="cardinal-comparison-note">
-        {lang === 'es' ? 'Los meses corresponden al extracto. Los totales suman el valor registrado de cada gasto.'
-          : 'Months refer to statements. Totals sum the recorded value of each expense.'}
+        {lang === 'es' ? 'Mes de compra. Se suma el valor completo de cada compra una sola vez, sin pagos de tarjeta ni traslados internos.'
+          : 'Purchase month. Each purchase is counted once, excluding card repayments and internal transfers.'}
       </p>
       {loading ? <p>{lang === 'es' ? 'Cargando movimientos…' : 'Loading movements…'}</p>
         : error ? <p role="alert">{lang === 'es' ? 'No se pudieron cargar los movimientos.' : 'Could not load movements.'}</p>

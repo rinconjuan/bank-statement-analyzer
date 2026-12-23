@@ -8,6 +8,8 @@ import { CategoryChart } from './components/dashboard/CategoryChart'
 import { SavingsInsights } from './components/dashboard/SavingsInsights'
 import { TrendsView } from './components/dashboard/TrendsView'
 import { MesAMes } from './components/views/MesAMes'
+import { ReconciliationView } from './components/views/ReconciliationView'
+import { BudgetView } from './components/views/BudgetView'
 import { UploadZone } from './components/upload/UploadZone'
 import { SettingsView } from './components/settings/SettingsView'
 import { HelpModal } from './components/help/HelpModal'
@@ -22,7 +24,7 @@ export default function App() {
   const [activeMonthId, setActiveMonthId] = useState<number | null>(null)
   const [showUpload, setShowUpload] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
-  const [activeView, setActiveView] = useState<'dashboard' | 'mes_a_mes' | 'tendencias' | 'settings'>('dashboard')
+  const [activeView, setActiveView] = useState<'dashboard' | 'mes_a_mes' | 'tendencias' | 'conciliacion' | 'presupuesto' | 'settings'>('dashboard')
   const { t } = useLanguage()
   const { confirm } = useDialogs()
 
@@ -89,6 +91,10 @@ export default function App() {
             <MesAMes categories={categories} />
           ) : activeView === 'tendencias' ? (
             <TrendsView />
+          ) : activeView === 'conciliacion' ? (
+            <ReconciliationView />
+          ) : activeView === 'presupuesto' ? (
+            <BudgetView categories={categories} initialPeriod={activeMonth ? `${activeMonth.year}-${String(activeMonth.month).padStart(2, '0')}` : undefined} />
           ) : activeMonthId === null ? (
             <div className="flex flex-col items-center justify-center h-full gap-4">
               <img src={cardinalMark} alt="CARDINAL" className="w-24 h-24" />

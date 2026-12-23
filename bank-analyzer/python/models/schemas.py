@@ -63,6 +63,7 @@ class MovementUpdate(BaseModel):
 
 class Movement(MovementBase):
     id: int
+    bank_reference: str | None = None
     month_id: int
     category_id: int | None = None
     note: str | None = None
@@ -274,6 +275,7 @@ class BalanceSummary(BaseModel):
     difference: float
     matches_statement: bool
     balance_change: float
+    reconciliation_difference: float | None = None
 
 
 class ExpenseBreakdownItem(BaseModel):
@@ -299,6 +301,7 @@ class MonthlySummary(BaseModel):
     balance: BalanceSummary | None = None
     has_savings: bool = False
     has_credit: bool = False
+    multiple_statements: bool = False
     patrimonio_davivienda: float = 0.0
     patrimonio_neto: float | None = None
     # Detailed expense breakdown for QUÉ SALIÓ section

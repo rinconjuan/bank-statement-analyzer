@@ -14,10 +14,11 @@ def validate_statement(movements: list[dict], metadata: dict) -> list[str]:
             invalid += 1
     if invalid:
         warnings.append(f'{invalid} movimientos tienen fechas incompletas o inválidas.')
-    keys = Counter((m.get('date'), m.get('description'), m.get('amount'), m.get('type'))
-                   for m in movements)
-    if any(n > 1 for n in keys.values()):
+    if duplicate_indices(movements):
         warnings.append('Hay movimientos idénticos. Verifica si son transacciones distintas.')
+        refs = {movements[i].get('bank_reference') for i in duplicate_indices(movements)}
+        if len(refs - {None, ''}) > 1:
+            warnings.append('Hay referencias bancarias distintas entre las coincidencias. Verifica cada registro antes de excluirlo.')
     opening, closing = metadata.get('saldo_anterior'), metadata.get('nuevo_saldo')
     if opening is not None and closing is not None:
         net = sum((Decimal(str(m['amount'])) * (1 if m['type'] == 'Ingreso' else -1)
@@ -31,4 +32,10 @@ def validate_statement(movements: list[dict], metadata: dict) -> list[str]:
 def duplicate_indices(movements: list[dict]) -> set[int]:
     keys = [(m.get('date'), m.get('description'), m.get('amount'), m.get('type')) for m in movements]
     counts = Counter(keys)
-    return {i for i, key in enumerate(keys) if counts[key] > 1}
+    # Keep all candidates for review, including equal amounts with different
+    # references. A repeated bank reference is also a candidate.
+    refs = [(m.get('date'), m.get('bank_reference'), m.get('type'))
+            if m.get('bank_reference') else None for m in movements]
+    ref_counts = Counter(ref for ref in refs if ref is not None)
+    return {i for i, key in enumerate(keys)
+            if counts[key] > 1 or (refs[i] is not None and ref_counts[refs[i]] > 1)}

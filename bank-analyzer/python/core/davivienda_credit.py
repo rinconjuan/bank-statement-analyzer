@@ -194,6 +194,7 @@ def parse_credit(file_path: str, full_text: str, password: str | None = None) ->
                             'date': parsed_date,
                             'description': description,
                             'amount': abs(amount),
+                            'bank_reference': cells[8] if num_cols > 8 and cells[8].isdigit() else None,
                             'type': 'Egreso',
                             'cuota_mes': cuota_mes,
                             'valor_pendiente': valor_pendiente,

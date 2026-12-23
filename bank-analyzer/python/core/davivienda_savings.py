@@ -117,6 +117,7 @@ def parse_savings(file_path: str, full_text: str, password: str | None = None) -
                         'description': description,
                         'amount': amount,
                         'type': mov_type,
+                        'bank_reference': cells[3] or None,
                     })
 
     return movements, davivienda_meta

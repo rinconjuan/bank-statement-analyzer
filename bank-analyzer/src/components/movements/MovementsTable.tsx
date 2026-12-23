@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react'
-import { Movement, Category } from '../../services/api'
+import { Movement, Category, MonthlyBudget } from '../../services/api'
 import { MovementRow } from './MovementRow'
 import { calendarPurchases } from './calendarPurchases'
+import { isSpending, movementValue, ValueMode } from './movementValues'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translateCategoryName } from '../../i18n/categories'
 
@@ -13,18 +14,20 @@ interface MovementsTableProps {
   loading: boolean
   statementType?: string
   statementLabels?: Record<number, string>
+  budget?: MonthlyBudget | null
 }
 
 function formatAmount(n: number): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n)
 }
 
-export function MovementsTable({ movements, categories, onFiltersChange, onRefresh, loading, statementLabels = {}, statementType = 'cuenta_ahorro' }: MovementsTableProps) {
+export function MovementsTable({ movements, categories, onFiltersChange, onRefresh, loading, statementLabels = {}, budget, statementType = 'cuenta_ahorro' }: MovementsTableProps) {
   const { lang, t } = useLanguage()
   const [search, setSearch] = useState('')
   const [catFilters, setCatFilters] = useState<number[]>([])
   const [catOpen, setCatOpen] = useState(false)
   const [amountSort, setAmountSort] = useState<'asc' | 'desc' | null>(null)
+  const [valueMode, setValueMode] = useState<ValueMode>('purchases')
 
   const isCreditCard = statementType === 'tarjeta_credito'
 
@@ -50,14 +53,19 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
 
   /** Keep category totals available while filtering the table. */
   const categoryTotals = useMemo(() => {
-    const map = new Map<number, { id: number; name: string; icon: string; color: string; income: number; expense: number; count: number }>()
+    const map = new Map<number, { id: number; name: string; icon: string; color: string; income: number; expense: number; count: number; expenseCount: number }>()
     for (const m of calendarMovements) {
+      if (m.type === 'Egreso' && !isSpending(m)) continue
+      if (m.type === 'Ingreso' && m.statement_type === 'tarjeta_credito') continue
       const id = m.category_id ?? -1
       const key = m.category ? translateCategoryName(m.category.name, lang) : t('movements.uncategorized')
       const existing = map.get(id)
       if (existing) {
-        if (m.type === 'Ingreso') existing.income += m.amount
-        else existing.expense += m.amount
+        if (m.type === 'Ingreso') existing.income += movementValue(m, valueMode)
+        else {
+          existing.expense += movementValue(m, valueMode)
+          existing.expenseCount += 1
+        }
         existing.count += 1
       } else {
         map.set(id, {
@@ -65,17 +73,24 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
           name: key,
           icon: m.category?.icon ?? '📦',
           color: m.category?.color ?? '#94a3b8',
-          income: m.type === 'Ingreso' ? m.amount : 0,
-          expense: m.type === 'Egreso' ? m.amount : 0,
+          income: m.type === 'Ingreso' ? movementValue(m, valueMode) : 0,
+          expense: m.type === 'Egreso' ? movementValue(m, valueMode) : 0,
           count: 1,
+          expenseCount: m.type === 'Egreso' ? 1 : 0,
         })
       }
     }
+    for (const cat of categories) {
+      if (budget?.limits[cat.id] != null && !map.has(cat.id)) {
+        map.set(cat.id, { id: cat.id, name: translateCategoryName(cat.name, lang), icon: cat.icon,
+          color: cat.color, income: 0, expense: 0, count: 0, expenseCount: 0 })
+      }
+    }
     return Array.from(map.values()).sort((a, b) => (b.income + b.expense) - (a.income + a.expense))
-  }, [calendarMovements, lang, t])
+  }, [calendarMovements, lang, t, valueMode, categories, budget])
 
-  const grandIncome = useMemo(() => visibleMovements.filter(m => m.type === 'Ingreso').reduce((s, m) => s + m.amount, 0), [visibleMovements])
-  const grandExpense = useMemo(() => visibleMovements.filter(m => m.type === 'Egreso').reduce((s, m) => s + m.amount, 0), [visibleMovements])
+  const grandIncome = useMemo(() => visibleMovements.filter(m => m.type === 'Ingreso' && m.statement_type !== 'tarjeta_credito').reduce((s, m) => s + movementValue(m, valueMode), 0), [visibleMovements, valueMode])
+  const grandExpense = useMemo(() => visibleMovements.filter(isSpending).reduce((s, m) => s + movementValue(m, valueMode), 0), [visibleMovements, valueMode])
 
   return (
     <div className="flex gap-4 items-start">
@@ -250,6 +265,25 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
           <div className="text-xs font-semibold mb-3" style={{ color: 'var(--text-secondary)' }}>
             {t('movements.totalsByCat')}
           </div>
+          <div className="cardinal-value-tabs" role="group" aria-label={lang === 'es' ? 'Criterio de totales' : 'Totals basis'}>
+            <button type="button" aria-pressed={valueMode === 'purchases'} onClick={() => setValueMode('purchases')}>
+              {lang === 'es' ? 'Compras mes' : 'Monthly purchases'}
+            </button>
+            <button type="button" aria-pressed={valueMode === 'payable'} onClick={() => setValueMode('payable')}>
+              {lang === 'es' ? 'Cuotas registradas' : 'Recorded installments'}
+            </button>
+          </div>
+          <p className="cardinal-value-hint">
+            {valueMode === 'purchases'
+              ? (lang === 'es' ? 'Compras por fecha. Los pagos de tarjeta se excluyen del gasto para evitar duplicados.' : 'Purchases by date. Card repayments are excluded from spending to avoid double counting.')
+              : (lang === 'es' ? 'Cuota registrada de estas compras. El pago total se consulta en el extracto de crédito.' : 'Recorded installment for these purchases. See the credit statement for the total payment.')}
+          </p>
+          {budget?.salary != null && <p className="text-xs mb-2" style={{ color: 'var(--text-secondary)' }}>
+            {lang === 'es' ? 'Salario mensual' : 'Monthly salary'} · {formatAmount(budget.salary)}
+          </p>}
+          {budget && Object.keys(budget.limits).length > 0 && <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>
+            {lang === 'es' ? 'Las barras comparan todas las compras del mes con el límite.' : 'Bars compare all monthly purchases with the limit.'}
+          </p>}
           <div className="flex flex-col gap-2 overflow-y-auto" style={{ maxHeight: 420 }}>
             {categoryTotals.map((cat) => (
               <button type="button" key={cat.id}
@@ -270,12 +304,30 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
                       +{formatAmount(cat.income)}
                     </span>
                   )}
-                  {cat.expense > 0 && (
+                  {cat.expenseCount > 0 && (
                     <span className="text-xs font-medium" style={{ color: 'var(--accent-red)' }}>
                       -{formatAmount(cat.expense)}
                     </span>
                   )}
                 </div>
+                {budget?.limits[cat.id] != null && (() => {
+                  const limit = budget.limits[cat.id]
+                  const spent = budget.spent?.[cat.id] ?? 0
+                  const ratio = limit > 0 ? spent / limit : spent > 0 ? 1 : 0
+                  const over = spent > limit
+                  const color = over ? '#dc2626' : ratio >= 0.8 ? '#d97706' : 'var(--accent-primary)'
+                  return <div className="pl-3.5 mt-1.5">
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}
+                      role="progressbar" aria-label={lang === 'es' ? 'Uso del presupuesto' : 'Budget usage'}
+                      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(ratio * 100))}>
+                      <div className="h-full rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, background: color }} />
+                    </div>
+                    <div className="text-xs mt-1" style={{ color: over ? '#dc2626' : 'var(--text-muted)' }}>
+                      {formatAmount(spent)} / {formatAmount(limit)}
+                      {over && ` · +${formatAmount(spent - limit)}`}
+                    </div>
+                  </div>
+                })()}
               </button>
             ))}
           </div>
@@ -313,7 +365,7 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
             </div>
           </div>
           <div className="mt-1 text-xs text-right" style={{ color: 'var(--text-muted)' }}>
-            {calendarMovements.length} {lang === 'es' ? 'movimientos' : 'movements'}
+            {visibleMovements.length} {lang === 'es' ? 'movimientos visibles' : 'visible movements'}
           </div>
         </div>
       )}
