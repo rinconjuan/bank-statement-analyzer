@@ -199,6 +199,9 @@ class CategoryTrend(BaseModel):
     trend: str           # 'up' | 'down' | 'stable' | 'new'
     change_pct: float    # percentage change last vs first period
     avg_monthly: float
+    change_amount: float = 0
+    baseline_total: float = 0
+    latest_total: float = 0
 
 
 class RecurringOccurrence(BaseModel):
@@ -233,6 +236,9 @@ class TrendsReport(BaseModel):
     recurring_charges: list[RecurringCharge]
     months_analyzed: int
     savings_trend: list[SavingsTrendPoint] = []
+    comparison_months: list[str] = []
+    available_months: list[str] = []
+    partial_months: list[str] = []
 
 
 # ── Monthly Unified Summary ─────────────────────────────────────────────────

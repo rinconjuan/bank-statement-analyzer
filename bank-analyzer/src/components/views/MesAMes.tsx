@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  fetchCalendarMonths, fetchAllMovements, fetchMonths, fetchMonthlySummary, fetchBudget,
-  Movement, Category, MonthWithStats, MonthlySummary, MonthlyBudget,
+  fetchCalendarMonths, fetchAllMovements, fetchMonths, fetchMonthlySummary, fetchBudget, fetchReconciliation,
+  Movement, Category, MonthWithStats, MonthlySummary, MonthlyBudget, ReconciliationStatement,
 } from '../../services/api'
 import { MovementsTable } from '../movements/MovementsTable'
 import { HelpModal } from '../help/HelpModal'
@@ -438,6 +438,7 @@ export function MesAMes({ categories }: MesAMesProps) {
   const [allMonths, setAllMonths] = useState<MonthWithStats[]>([])
   const [summary, setSummary] = useState<MonthlySummary | null>(null)
   const [budget, setBudget] = useState<MonthlyBudget | null>(null)
+  const [reconciliation, setReconciliation] = useState<ReconciliationStatement[]>([])
   const [loadingMovements, setLoadingMovements] = useState(false)
   const [loadingSummary, setLoadingSummary] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
@@ -544,6 +545,7 @@ export function MesAMes({ categories }: MesAMesProps) {
     setLoadingSummary(true)
     setBudget(null)
     fetchBudget(ym).then(setBudget).catch(() => setBudget(null))
+    fetchReconciliation().then(setReconciliation).catch(() => setReconciliation([]))
 
     setStatementFilter('all')
 
@@ -599,6 +601,11 @@ export function MesAMes({ categories }: MesAMesProps) {
   const filteredMovements = statementFilter === 'all'
     ? movements
     : movements.filter(m => m.statement_type === statementFilter)
+  const relevantWarnings = reconciliation.filter(r =>
+    (r.status === 'difference' || r.candidates.some(c => !c.distinct_reference)) &&
+    (`${r.year}-${String(r.month).padStart(2, '0')}` === selected || movements.some(m => m.month_id === r.id)))
+  const movementWarnings = Object.fromEntries(relevantWarnings.flatMap(r =>
+    r.candidates.filter(c => !c.distinct_reference).map(c => [c.id, lang === 'es' ? 'Coincidencia para revisar' : 'Possible duplicate'])))
 
   if (calMonths.length === 0 && !loadingMovements && !loadingSummary) {
     return (
@@ -696,48 +703,6 @@ export function MesAMes({ categories }: MesAMesProps) {
             </div>
             {/* Semaphore indicators below the title */}
             {summary && <SemaphorePanel summary={summary} />}
-            {summary?.credit_card && <div className="rounded-xl p-3 mb-4 text-sm" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div style={{ color: 'var(--text-secondary)' }}>{lang === 'es' ? 'Cuotas y cargos del extracto' : 'Statement installments and charges'}</div>
-                  <strong>{fmt(summary.credit_card.consumos_periodo)}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--text-secondary)' }}>{lang === 'es' ? 'Pago total del extracto' : 'Statement total due'}</div>
-                  <strong>{summary.credit_card.next_payment_total > 0 ? fmt(summary.credit_card.next_payment_total) : (lang === 'es' ? 'Sin dato' : 'Unknown')}</strong>
-                </div>
-              </div>
-              <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-                {lang === 'es' ? 'Las compras por fecha se consultan en la tabla. El pago total puede incluir intereses, saldos y otros cargos.' : 'Purchase dates are shown in the table. Total due can include interest, balances and other charges.'}
-              </p>
-            </div>}
-            {summary?.balance && summary.has_savings && (
-              <div className="rounded-xl p-3 mb-4 text-sm" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-                <div style={{ color: 'var(--text-secondary)' }}>
-                  {lang === 'es' ? 'Ingresos destinados a pagar la tarjeta' : 'Income spent on card payments'}
-                </div>
-                <strong style={{ color: 'var(--accent-primary)' }}>
-                  {fmt(summary.balance.card_payment)} · {summary.total_income > 0
-                    ? `${(summary.balance.card_payment / summary.total_income * 100).toFixed(1)}%`
-                    : '—'}
-                </strong>
-                <div className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                  {lang === 'es' ? 'Débitos de tarjeta identificados en la cuenta de ahorros.' : 'Card debits identified in the savings account.'}
-                </div>
-                {summary.balance.reconciliation_difference == null ? (
-                  <p role="status" className="mt-2" style={{ color: '#d97706' }}>
-                    {lang === 'es' ? 'No se pudo verificar el saldo del extracto.' : 'Statement balance could not be verified.'}
-                  </p>
-                ) : !summary.balance.matches_statement && (
-                  <p role="alert" className="mt-2" style={{ color: '#d97706' }}>
-                    {lang === 'es' ? 'El balance no concilia con el extracto. Diferencia' : 'Balance does not reconcile with the statement. Difference'} {fmt(Math.abs(summary.balance.reconciliation_difference))}.
-                  </p>
-                )}
-                {summary.multiple_statements && <p role="alert" className="mt-2" style={{ color: '#d97706' }}>
-                  {lang === 'es' ? 'Hay varios extractos del mismo tipo. Se suman sus valores. Comprueba que no hayas cargado el mismo extracto dos veces.' : 'Multiple statements of the same type are combined. Check that no statement was uploaded twice.'}
-                </p>}
-              </div>
-            )}
 
             {/* Balance section */}
             {loadingSummary ? (
@@ -805,11 +770,25 @@ export function MesAMes({ categories }: MesAMesProps) {
             )}
 
             {/* Movements */}
+            {relevantWarnings.map(r => <div key={r.id} role="alert" className="rounded-xl p-3 mb-3 text-sm"
+              style={{ background: 'var(--bg-secondary)', border: '1px solid ' + (r.status === 'difference' ? '#dc2626' : '#d97706') }}>
+              <strong style={{ color: r.status === 'difference' ? '#dc2626' : '#d97706' }}>
+                {r.status === 'difference' ? (lang === 'es' ? 'Diferencia de saldo' : 'Balance difference') : (lang === 'es' ? 'Movimientos similares' : 'Similar transactions')}
+              </strong>
+              <span style={{ color: 'var(--text-secondary)' }}> · {r.file_name}</span>
+              {r.difference != null && r.status === 'difference' && <p>
+                {lang === 'es' ? 'Diferencia entre movimientos y saldo bancario' : 'Difference between movements and bank balance'} · {fmt(Math.abs(r.difference))}
+              </p>}
+              {r.candidates.filter(c => !c.distinct_reference).map(c => <div key={c.id} className="text-xs mt-1">
+                {c.date} · {c.description} · {fmt(c.amount)}
+              </div>)}
+            </div>)}
             <MovementsTable
               key={`${selected}-${statementFilter}`}
               movements={filteredMovements}
               categories={categories}
               budget={budget?.period === selected ? budget : null}
+              movementWarnings={movementWarnings}
               statementLabels={Object.fromEntries(allMonths.map(m => [m.id, `${MONTH_NAMES[m.month - 1]} ${m.year} · ${m.bank_name ?? ''}`]))}
               onFiltersChange={handleFiltersChange}
               onRefresh={() => loadData(selected)}

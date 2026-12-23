@@ -15,8 +15,8 @@ interface SidebarProps {
   onSelectMonth: (id: number) => void
   onUploadClick: () => void
   onDeleteMonth: (id: number) => void
-  activeView: 'dashboard' | 'mes_a_mes' | 'tendencias' | 'conciliacion' | 'presupuesto' | 'settings'
-  onViewChange: (v: 'dashboard' | 'mes_a_mes' | 'tendencias' | 'conciliacion' | 'presupuesto' | 'settings') => void
+  activeView: 'dashboard' | 'mes_a_mes' | 'tendencias' | 'presupuesto' | 'settings'
+  onViewChange: (v: 'dashboard' | 'mes_a_mes' | 'tendencias' | 'presupuesto' | 'settings') => void
 }
 
 export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, onDeleteMonth, activeView, onViewChange }: SidebarProps) {
@@ -31,7 +31,6 @@ export function Sidebar({ months, activeMonthId, onSelectMonth, onUploadClick, o
     { view: 'mes_a_mes', icon: 'calendar', labelKey: 'nav.mesAMes' },
     { view: 'tendencias', icon: 'trends', labelKey: 'nav.tendencias' },
     { view: 'presupuesto', icon: 'budget', labelKey: 'nav.budget' },
-    { view: 'conciliacion', icon: 'reconcile', labelKey: 'nav.reconciliation' },
     { view: 'settings', icon: 'settings', labelKey: 'nav.settings' },
   ]
 

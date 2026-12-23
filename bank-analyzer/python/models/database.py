@@ -31,6 +31,7 @@ class MonthlyBudget(Base):
     __tablename__ = 'monthly_budgets'
     period = Column(String, primary_key=True)
     salary = Column(Float, nullable=True)
+    card_limit = Column(Float, nullable=True)
 
 
 class BudgetLimit(Base):
@@ -252,6 +253,11 @@ def init_db():
     db = SessionLocal()
     try:
         # ── Schema migrations ────────────────────────────────────────────────
+        try:
+            db.execute(text("ALTER TABLE monthly_budgets ADD COLUMN card_limit FLOAT"))
+            db.commit()
+        except Exception:
+            db.rollback()
         # Add statement_type column to months if it doesn't exist yet
         try:
             db.execute(text(

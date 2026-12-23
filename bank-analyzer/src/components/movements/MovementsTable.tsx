@@ -15,13 +15,14 @@ interface MovementsTableProps {
   statementType?: string
   statementLabels?: Record<number, string>
   budget?: MonthlyBudget | null
+  movementWarnings?: Record<number, string>
 }
 
 function formatAmount(n: number): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n)
 }
 
-export function MovementsTable({ movements, categories, onFiltersChange, onRefresh, loading, statementLabels = {}, budget, statementType = 'cuenta_ahorro' }: MovementsTableProps) {
+export function MovementsTable({ movements, categories, onFiltersChange, onRefresh, loading, statementLabels = {}, budget, movementWarnings = {}, statementType = 'cuenta_ahorro' }: MovementsTableProps) {
   const { lang, t } = useLanguage()
   const [search, setSearch] = useState('')
   const [catFilters, setCatFilters] = useState<number[]>([])
@@ -236,7 +237,8 @@ export function MovementsTable({ movements, categories, onFiltersChange, onRefre
                 <tbody>
                   {sortedMovements.map((m) => (
                     <MovementRow key={m.id} movement={m} categories={categories} onUpdated={onRefresh} showCuota={isCreditCard}
-                      members={purchaseMembers.get(m.id)} statementLabels={statementLabels} />
+                      members={purchaseMembers.get(m.id)} statementLabels={statementLabels}
+                      warning={(purchaseMembers.get(m.id) ?? [m]).map(v => movementWarnings[v.id]).find(Boolean)} />
                   ))}
                 </tbody>
               </table>

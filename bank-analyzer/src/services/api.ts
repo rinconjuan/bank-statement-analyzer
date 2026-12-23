@@ -278,9 +278,12 @@ export interface CategoryTrend {
   category_color: string
   category_icon: string
   points: CategoryTrendPoint[]
-  trend: 'up' | 'down' | 'stable' | 'new'
+  trend: 'up' | 'down' | 'stable' | 'new' | 'reactivated'
   change_pct: number
   avg_monthly: number
+  change_amount: number
+  baseline_total: number
+  latest_total: number
 }
 
 export interface RecurringOccurrence {
@@ -315,10 +318,13 @@ export interface TrendsReport {
   recurring_charges: RecurringCharge[]
   months_analyzed: number
   savings_trend: SavingsTrendPoint[]
+  comparison_months: string[]
+  available_months: string[]
+  partial_months: string[]
 }
 
-export const fetchTrends = () =>
-  request<TrendsReport>('/api/v1/movements/trends')
+export const fetchTrends = (endMonth?: string) =>
+  request<TrendsReport>('/api/v1/movements/trends' + (endMonth ? '?end_month=' + encodeURIComponent(endMonth) : ''))
 
 export interface CategoryTrendMovement {
   month: string
@@ -449,6 +455,7 @@ export const fetchReconciliation = () => request<ReconciliationStatement[]>('/ap
 export interface MonthlyBudget {
   period: string
   salary: number | null
+  card_limit: number | null
   limits: Record<number, number>
   spent?: Record<number, number>
 }
@@ -456,7 +463,7 @@ export interface MonthlyBudget {
 export const fetchBudget = (period: string) => request<MonthlyBudget>(`/api/v1/budget/${period}`)
 export const saveBudget = (budget: MonthlyBudget) => request<MonthlyBudget>(`/api/v1/budget/${budget.period}`, {
   method: 'PUT', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ salary: budget.salary, limits: budget.limits }),
+  body: JSON.stringify({ salary: budget.salary, card_limit: budget.card_limit, limits: budget.limits }),
 })
 
 

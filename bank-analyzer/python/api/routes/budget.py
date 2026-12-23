@@ -6,12 +6,14 @@ from sqlalchemy.orm import Session
 
 from models.database import get_db, MonthlyBudget, BudgetLimit, Category, Month, Movement
 from core.financial_movements import purchase_month, spending_purchases
+from core.budget_categories import is_budget_category
 
 router = APIRouter()
 
 
 class BudgetInput(BaseModel):
     salary: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    card_limit: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     limits: dict[int, float] = Field(default_factory=dict)
 
     @field_validator('limits')
@@ -38,21 +40,30 @@ def get_budget(period: str, db: Session = Depends(get_db)):
         if purchase_month(movement) == period:
             key = movement.category_id if movement.category_id is not None else -1
             spent[key] = round(spent.get(key, 0) + movement.amount, 2)
+    eligible = {c.id for c in db.query(Category).all() if is_budget_category(c.name)}
     return {'period': period, 'salary': budget.salary if budget else None,
-            'limits': {row.category_id: row.amount for row in limits}, 'spent': spent}
+            'card_limit': budget.card_limit if budget else None,
+            'limits': {row.category_id: row.amount for row in limits if row.category_id in eligible}, 'spent': spent}
 
 
 @router.put('/{period}')
 def save_budget(period: str, data: BudgetInput, db: Session = Depends(get_db)):
     check_period(period)
-    ids = {row[0] for row in db.query(Category.id).filter(Category.id.in_(list(data.limits))).all()}
+    ids = {row.id for row in db.query(Category).filter(Category.id.in_(list(data.limits))).all()
+           if is_budget_category(row.name)}
     if ids != set(data.limits):
-        raise HTTPException(422, 'Hay categorías que ya no existen')
+        raise HTTPException(422, 'Hay categorías inexistentes o que no admiten presupuesto')
+    allocated = round(sum(data.limits.values()), 2)
+    if allocated > 0 and data.card_limit is None:
+        raise HTTPException(422, 'Define el límite de tarjeta antes de asignar categorías')
+    if data.card_limit is not None and allocated > data.card_limit:
+        raise HTTPException(422, 'La suma de categorías supera el límite de tarjeta')
     budget = db.get(MonthlyBudget, period)
     if budget is None:
         budget = MonthlyBudget(period=period)
         db.add(budget)
     budget.salary = data.salary
+    budget.card_limit = data.card_limit
     db.query(BudgetLimit).filter(BudgetLimit.period == period).delete(synchronize_session=False)
     db.add_all([BudgetLimit(period=period, category_id=k, amount=v) for k, v in data.limits.items()])
     db.commit()

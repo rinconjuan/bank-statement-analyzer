@@ -151,6 +151,10 @@ function CategoryTrendRow({ cat, t, lang, onOpen }: { cat: CategoryTrend; t: (k:
         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
           {t('trends.monthlyAvg')} {formatAmount(cat.avg_monthly)}
         </div>
+        <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          {formatAmount(cat.baseline_total)} → {formatAmount(cat.latest_total)}
+          {' · '}{cat.change_amount > 0 ? '+' : ''}{formatAmount(cat.change_amount)}
+        </div>
       </div>
       <Sparkline points={sparkPoints} />
       <div className="text-right flex-shrink-0 w-24">
@@ -159,9 +163,10 @@ function CategoryTrendRow({ cat, t, lang, onOpen }: { cat: CategoryTrend; t: (k:
           style={{ color: trendColor(cat.trend) }}
         >
           {trendIcon(cat.trend)}{' '}
-          {cat.trend !== 'new' && cat.trend !== 'stable'
-            ? `${Math.abs(cat.change_pct)}%`
-            : cat.trend === 'stable' ? t('trends.stable') : t('trends.new')}
+          {cat.trend === 'new' ? (lang === 'es' ? 'Nueva' : 'New')
+            : cat.trend === 'reactivated' ? (lang === 'es' ? 'Reactivada' : 'Reactivated')
+            : cat.baseline_total > 0 ? `${cat.change_pct > 0 ? '+' : ''}${cat.change_pct}%`
+            : '—'}
         </div>
         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
           {t('trends.monthCount', { n: String(cat.points.filter((p) => p.total > 0).length) })}
@@ -213,18 +218,19 @@ function RecurringRow({ charge, t }: { charge: RecurringCharge; t: (k: string, p
 export function TrendsView() {
   const [report, setReport] = useState<TrendsReport | null>(null)
   const [loading, setLoading] = useState(true)
-  const [catFilter, setCatFilter] = useState<'all' | 'up' | 'down'>('all')
+  const [catFilter, setCatFilter] = useState<'all' | 'up' | 'down' | 'new'>('all')
+  const [endMonth, setEndMonth] = useState('')
   const [showHelp, setShowHelp] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<CategoryTrend | null>(null)
   const { lang, t } = useLanguage()
 
   useEffect(() => {
     setLoading(true)
-    fetchTrends()
+    fetchTrends(endMonth || undefined)
       .then(setReport)
       .catch(() => setReport(null))
       .finally(() => setLoading(false))
-  }, [])
+  }, [endMonth])
 
   if (loading) {
     return (
@@ -248,6 +254,7 @@ export function TrendsView() {
   const filteredCats = report.category_trends.filter((c) => {
     if (catFilter === 'up') return c.trend === 'up'
     if (catFilter === 'down') return c.trend === 'down'
+    if (catFilter === 'new') return c.trend === 'new' || c.trend === 'reactivated'
     return true
   })
 
@@ -271,9 +278,7 @@ export function TrendsView() {
 
   const upCount = report.category_trends.filter((c) => c.trend === 'up').length
 
-  const nMonths = report.months_analyzed
-  const plural = nMonths !== 1 ? 's' : ''
-  const basedLabel = t('trends.basedOn', { n: String(nMonths), plural })
+  const comparisonLabel = report.comparison_months.join(' · ')
 
   return (
     <div className="space-y-5">
@@ -284,7 +289,7 @@ export function TrendsView() {
             {t('trends.title')}
           </h1>
           <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            {basedLabel}
+            {lang === 'es' ? 'Periodo comparado' : 'Comparison period'} · {comparisonLabel}
           </p>
         </div>
         <button
@@ -297,12 +302,25 @@ export function TrendsView() {
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <label style={{ color: 'var(--text-secondary)' }}>
+          {lang === 'es' ? 'Último mes del periodo' : 'Final month'}
+          <select value={endMonth} onChange={e => setEndMonth(e.target.value)}
+            className="ml-2 rounded-lg px-3 py-2" style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
+            <option value="">{lang === 'es' ? 'Automático · meses con extractos completos' : 'Automatic · complete statement months'}</option>
+            {[...report.available_months].reverse().map(m => <option key={m} value={m}>
+              {m}{report.partial_months.includes(m) ? (lang === 'es' ? ' · parcial' : ' · partial') : ''}
+            </option>)}
+          </select>
+        </label>
+      </div>
+
       {/* ── Row 1: 3 quick-stat cards ── */}
       <div className="grid grid-cols-3 gap-4">
         <div className="rounded-xl p-4" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
           <div className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>{t('trends.overallTrend')}</div>
           <div className="text-2xl font-display" style={{ color: trendColor(overallTrend) }}>
-            {trendIcon(overallTrend)} {Math.abs(overallChangePct)}%
+            {firstTotal > 0 ? `${trendIcon(overallTrend)} ${Math.abs(overallChangePct)}%` : '—'}
           </div>
           <div className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
             {overallTrend === 'up' ? t('trends.increasing') : overallTrend === 'down' ? t('trends.decreasing') : t('trends.stableDesc')}
@@ -328,9 +346,12 @@ export function TrendsView() {
 
       <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
         {lang === 'es'
-          ? 'Gastos por fecha de compra, sin pagos de tarjeta ni traslados internos. Las categorías comparan los dos últimos meses disponibles; un mes parcial puede cambiar la tendencia.'
-          : 'Spending follows purchase dates, excluding card repayments and internal transfers. Categories compare the last two available months; partial months can affect trends.'}
+          ? 'Se compara el primer y último mes de la ventana de hasta cuatro meses. Gastos por fecha de compra, sin pagos de tarjeta ni traslados internos.'
+          : 'The first and last months of the four-month window are compared. Spending follows purchase dates, excluding card repayments and internal transfers.'}
       </p>
+      {report.comparison_months.some(m => report.partial_months.includes(m)) && <p role="alert" className="text-sm" style={{ color: '#d97706' }}>
+        {lang === 'es' ? 'El periodo incluye meses con extractos faltantes. La comparación puede estar incompleta.' : 'The period includes months with missing statements. The comparison may be incomplete.'}
+      </p>}
       {/* ── Row 2: Savings + Spending side by side ── */}
       <div className="grid gap-5" style={{ gridTemplateColumns: report.savings_trend.length >= 1 && barData.length >= 3 ? '1fr 1fr' : '1fr' }}>
       {report.savings_trend.length >= 1 && (() => {
@@ -417,7 +438,7 @@ export function TrendsView() {
                 {t('trends.expPerStatement')}
               </div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                {lang === 'es' ? `${barData.length} extractos` : `${barData.length} statements`}
+                {lang === 'es' ? `${barData.length} meses` : `${barData.length} months`}
               </div>
             </div>
             <div className="text-right">
@@ -487,7 +508,7 @@ export function TrendsView() {
                   {t('trends.catEvolution')}
                 </div>
                 <div className="flex gap-2">
-                  {(['all', 'up', 'down'] as const).map((f) => (
+                  {(['all', 'up', 'down', 'new'] as const).map((f) => (
                     <button
                       key={f}
                       onClick={() => setCatFilter(f)}
@@ -498,7 +519,7 @@ export function TrendsView() {
                         border: '1px solid var(--border)',
                       }}
                     >
-                      {f === 'all' ? t('trends.all') : f === 'up' ? t('trends.upFilter') : t('trends.downFilter')}
+                      {f === 'all' ? t('trends.all') : f === 'up' ? t('trends.upFilter') : f === 'down' ? t('trends.downFilter') : (lang === 'es' ? 'Nuevas y reactivadas' : 'New and reactivated')}
                     </button>
                   ))}
                 </div>

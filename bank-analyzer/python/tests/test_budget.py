@@ -28,9 +28,10 @@ class BudgetTests(unittest.TestCase):
         self.db.add(Movement(month_id=month.id, category_id=self.category.id, date='15/11/2026',
                              description='Uber', amount=100, type='Egreso', cuota_mes=50))
         self.db.flush()
-        b = save_budget('2026-11', BudgetInput(salary=1000, limits={self.category.id: 80}), self.db)
+        b = save_budget('2026-11', BudgetInput(salary=1000, card_limit=100, limits={self.category.id: 80}), self.db)
         self.assertEqual(b['spent'][self.category.id], 100)
         self.assertEqual(b['limits'][self.category.id], 80)
+        self.assertEqual(b['card_limit'], 100)
         self.assertIsNone(get_budget('2026-12', self.db)['salary'])
         self.assertEqual(get_budget('2026-12', self.db)['spent'], {})
         save_budget('2026-11', BudgetInput(salary=1200, limits={}), self.db)
@@ -45,3 +46,12 @@ class BudgetTests(unittest.TestCase):
             save_budget('2026-13', BudgetInput(), self.db)
         with self.assertRaises(HTTPException):
             save_budget('2026-11', BudgetInput(limits={999: 10}), self.db)
+        with self.assertRaises(HTTPException):
+            save_budget('2026-11', BudgetInput(card_limit=50, limits={self.category.id: 80}), self.db)
+        salary = Category(name='Salario')
+        payment = Category(name='Pago/Abono Tarjeta')
+        self.db.add_all([salary, payment])
+        self.db.flush()
+        for category in [salary, payment]:
+            with self.assertRaises(HTTPException):
+                save_budget('2026-11', BudgetInput(card_limit=100, limits={category.id: 10}), self.db)

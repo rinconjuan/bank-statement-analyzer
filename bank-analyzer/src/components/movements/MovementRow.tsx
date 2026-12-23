@@ -13,13 +13,14 @@ interface MovementRowProps {
   showCuota?: boolean
   members?: Movement[]
   statementLabels?: Record<number, string>
+  warning?: string
 }
 
 function formatAmount(n: number): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n)
 }
 
-export function MovementRow({ movement, categories, onUpdated, showCuota = false, members = [movement], statementLabels = {} }: MovementRowProps) {
+export function MovementRow({ movement, categories, onUpdated, showCuota = false, members = [movement], statementLabels = {}, warning }: MovementRowProps) {
   const { lang, t } = useLanguage()
   const { confirm, choose } = useDialogs()
   const [editing, setEditing] = useState(false)
@@ -131,6 +132,7 @@ export function MovementRow({ movement, categories, onUpdated, showCuota = false
         <div className="truncate" style={{ color: 'var(--text-primary)' }} title={movement.description}>
           {movement.description}
         </div>
+        {warning && <div className="text-xs mt-1" style={{ color: '#d97706' }}>⚠ {warning}</div>}
         {members.length > 1 && <div className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
           {lang === 'es' ? `Una compra · ${members.length} registros en extractos` : `One purchase · ${members.length} statement records`}
         </div>}

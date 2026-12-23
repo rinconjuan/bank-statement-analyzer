@@ -210,7 +210,7 @@ def category_trend_detail(category_id: Optional[int] = Query(None), db: Session 
 
 
 @router.get('/trends', response_model=TrendsReport)
-def get_trends(db: Session = Depends(get_db)):
+def get_trends(db: Session = Depends(get_db), end_month: str | None = None):
     """Compute spending trends across all uploaded statement months.
 
     Returns:
@@ -244,6 +244,22 @@ def get_trends(db: Session = Depends(get_db)):
                      total_income=round(values['income'], 2), statement_type='consolidado')
         for key, values in sorted(totals_by_date.items())
     ]
+    available_months = sorted(totals_by_date)
+    expected_types = {m.statement_type for m in all_months}
+    types_by_month = defaultdict(set)
+    for m in all_months:
+        types_by_month[_month_key(m)].add(m.statement_type)
+    partial_months = [key for key in available_months if not expected_types <= types_by_month[key]]
+    complete = [key for key in available_months if key not in partial_months]
+    if end_month is not None and end_month not in available_months:
+        raise HTTPException(422, 'Periodo de comparación inválido')
+    if end_month is None:
+        comparison_months = (complete or available_months)[-4:]
+    else:
+        # Explicit selection can include a partial month, which the UI marks.
+        comparison_months = [key for key in available_months if key <= end_month][-4:]
+    selected_keys = set(comparison_months)
+    monthly_totals = [m for m in monthly_totals if m.month in selected_keys]
 
     # ── 2. Category trends ─────────────────────────────────────────────────
     # For each (month, category) pair, accumulate expenses
@@ -258,10 +274,12 @@ def get_trends(db: Session = Depends(get_db)):
             cat_meta[cat_id] = mv.category
 
     # Build sorted list of all month keys present in data
-    all_month_keys = sorted(totals_by_date)
+    all_month_keys = comparison_months
 
     category_trends: list[CategoryTrend] = []
     for cat_id, month_data in cat_month_totals.items():
+        if not any(month_data.get(key, 0) > 0 for key in all_month_keys):
+            continue
         points = [
             CategoryTrendPoint(month=k, label=_ym_to_label(k), total=month_data.get(k, 0.0))
             for k in all_month_keys
@@ -269,20 +287,23 @@ def get_trends(db: Session = Depends(get_db)):
         totals = [p.total for p in points if p.total > 0]
         avg_monthly = sum(totals) / len(totals) if totals else 0.0
 
-        # Compare adjacent available calendar months to reveal recent changes.
-        first = points[-2].total if len(points) > 1 else 0.0
+        # Compare endpoints of the selected four-month window.
+        first = points[0].total if points else 0.0
         last = points[-1].total if points else 0.0
-        if first == 0 and last > 0:
-            trend = 'new'
+        if len(points) < 2:
+            trend = 'stable'
+            change_pct = 0.0
+        elif first == 0 and any(point.total > 0 for point in points[1:]):
+            trend = 'reactivated' if any(key < all_month_keys[0] and value > 0 for key, value in month_data.items()) else 'new'
             change_pct = 0.0
         elif first == 0:
             trend = 'stable'
             change_pct = 0.0
         else:
             change_pct = round((last - first) / first * 100, 1)
-            if change_pct > 10:
+            if change_pct > 0:
                 trend = 'up'
-            elif change_pct < -10:
+            elif change_pct < 0:
                 trend = 'down'
             else:
                 trend = 'stable'
@@ -297,6 +318,9 @@ def get_trends(db: Session = Depends(get_db)):
             trend=trend,
             change_pct=change_pct,
             avg_monthly=avg_monthly,
+            change_amount=round(last - first, 2) if len(points) > 1 else 0.0,
+            baseline_total=first,
+            latest_total=last,
         ))
 
     # Include every category so a newly rising small category remains visible.
@@ -379,10 +403,14 @@ def get_trends(db: Session = Depends(get_db)):
             diferencia=round(nuevo - saldo_ant, 2),
         ))
 
+    savings_trend = [point for point in savings_trend if point.month in selected_keys]
     return TrendsReport(
         monthly_totals=monthly_totals,
         category_trends=category_trends,
         recurring_charges=recurring_charges,
         months_analyzed=len(all_months),
         savings_trend=savings_trend,
+        comparison_months=comparison_months,
+        available_months=available_months,
+        partial_months=partial_months,
     )
